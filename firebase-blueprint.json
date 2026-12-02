@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "defaultOrgId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant business organization workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "maxLength": 120 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "website": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "country": { "type": "string", "maxLength": 80 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "goals": { "type": "array" },
+        "planId": { "type": "string", "enum": ["starter", "professional", "business", "enterprise"] },
+        "subscriptionStatus": { "type": "string", "enum": ["trialing", "active", "past_due", "cancelled"] },
+        "trialEndsAt": { "type": "string", "maxLength": 64 },
+        "suspended": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "workingHours": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "memberUids", "name", "planId", "subscriptionStatus", "suspended", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "OrgMember": {
+      "title": "OrgMember",
+      "description": "Organization member with RBAC role.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "manager", "agent", "viewer"] },
+        "status": { "type": "string", "enum": ["active", "invited", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "uid", "email", "name", "role", "status", "createdAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "CRM lead record owned by an organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "company": { "type": "string", "maxLength": 120 },
+        "source": { "type": "string", "maxLength": 60 },
+        "interestedService": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Qualified", "Proposal Sent", "Negotiation", "Won", "Lost"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "estimatedValue": { "type": "number" },
+        "lastContactAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "name", "email", "source", "status", "createdAt", "updatedAt"]
+    },
+    "Deal": {
+      "title": "Deal",
+      "description": "Sales pipeline deal associated with an organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "maxLength": 140 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "value": { "type": "number" },
+        "expectedCloseDate": { "type": "string", "maxLength": 32 },
+        "stage": { "type": "string", "enum": ["Discovery", "Proposal", "Negotiation", "Closed Won", "Closed Lost"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "name", "contactName", "value", "stage", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled customer appointment with conflict prevention.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "maxLength": 200 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "serviceName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 20 },
+        "durationMinutes": { "type": "number" },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Completed", "Cancelled", "No Show"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "customerName", "customerEmail", "serviceName", "date", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "AIAssistant": {
+      "title": "AIAssistant",
+      "description": "Configured AI customer support assistant.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "maxLength": 100 },
+        "personality": { "type": "string", "maxLength": 120 },
+        "tone": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "maxLength": 60 },
+        "businessDescription": { "type": "string", "maxLength": 2000 },
+        "knowledgeText": { "type": "string", "maxLength": 8000 },
+        "welcomeMessage": { "type": "string", "maxLength": 500 },
+        "fallbackMessage": { "type": "string", "maxLength": 500 },
+        "handoffEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "name", "personality", "tone", "language", "active", "createdAt", "updatedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "Visual automation workflow with nodes and execution metadata.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "maxLength": 120 },
+        "triggerType": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "nodes": { "type": "array" },
+        "executionCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "name", "triggerType", "active", "nodes", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket escalated to platform administrators.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgName", "userId", "userEmail", "subject", "message", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSubdoc": {
+      "title": "WorkspaceSubdoc",
+      "description": "Tenant-scoped operational record (conversations, emails, tasks, logs, integrations, templates, invoices, usage).",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgOwnerId", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Isolated user profile documents."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Multi-tenant business organizations."
+    },
+    "/organizations/{orgId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/OrgMember" },
+      "description": "Organization team members and RBAC roles."
+    },
+    "/organizations/{orgId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Organization CRM leads."
+    },
+    "/organizations/{orgId}/deals/{dealId}": {
+      "schema": { "$ref": "#/entities/Deal" },
+      "description": "Organization sales deals."
+    },
+    "/organizations/{orgId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Organization booked appointments."
+    },
+    "/organizations/{orgId}/assistants/{assistantId}": {
+      "schema": { "$ref": "#/entities/AIAssistant" },
+      "description": "Organization AI customer support assistants."
+    },
+    "/organizations/{orgId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/Workflow" },
+      "description": "Organization automation workflows."
+    },
+    "/organizations/{orgId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Customer conversations."
+    },
+    "/organizations/{orgId}/workflowExecutions/{executionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Workflow execution logs."
+    },
+    "/organizations/{orgId}/emailLogs/{emailLogId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "AI email assistant drafts and sent history."
+    },
+    "/organizations/{orgId}/whatsappTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "WhatsApp Business approved message templates."
+    },
+    "/organizations/{orgId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Integration configuration status records."
+    },
+    "/organizations/{orgId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "CRM follow-up tasks."
+    },
+    "/organizations/{orgId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Subscription invoices."
+    },
+    "/organizations/{orgId}/usage/{usageId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Monthly AI and message usage records."
+    },
+    "/organizations/{orgId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSubdoc" },
+      "description": "Organization audit and activity logs."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Platform support tickets."
+    }
+  }
+}

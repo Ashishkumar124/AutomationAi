@@ -1,0 +1,342 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'govrelations@mgadvtservices.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidMemberUids(listVal) {
+      return listVal is list && listVal.size() >= 1 && listVal.size() <= 25 && listVal[0] is string;
+    }
+
+    function isOrgOwner(orgId) {
+      return isVerified() && get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid;
+    }
+
+    function isOrgMember(orgId) {
+      return isVerified() && (
+        get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid ||
+        request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)).data.memberUids
+      );
+    }
+
+    function isOrgEditor(orgId) {
+      return isOrgOwner(orgId) || (
+        isOrgMember(orgId) &&
+        exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role in ['owner', 'admin', 'manager', 'agent']
+      );
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'defaultOrgId', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('defaultOrgId' in data) || (data.defaultOrgId is string && data.defaultOrgId.size() <= 128)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'name', 'planId', 'subscriptionStatus', 'suspended', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'memberUids', 'name', 'industry', 'website', 'email', 'phone', 'country', 'timezone', 'goals', 'planId', 'subscriptionStatus', 'trialEndsAt', 'suspended', 'onboardingCompleted', 'workingHours', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        isValidMemberUids(data.memberUids) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('industry' in data) || (data.industry is string && data.industry.size() <= 80)) &&
+        (!('website' in data) || (data.website is string && data.website.size() <= 200)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 80)) &&
+        (!('goals' in data) || (data.goals is list && data.goals.size() <= 12)) &&
+        data.planId in ['starter', 'professional', 'business', 'enterprise'] &&
+        data.subscriptionStatus in ['trialing', 'active', 'past_due', 'cancelled'] &&
+        (!('trialEndsAt' in data) || (data.trialEndsAt is string && data.trialEndsAt.size() <= 64)) &&
+        data.suspended is bool &&
+        data.onboardingCompleted is bool &&
+        (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 200)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidMember(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgOwnerId', 'uid', 'email', 'name', 'role', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['orgId', 'orgOwnerId', 'uid', 'email', 'name', 'role', 'status', 'createdAt']) &&
+        data.orgId == orgId &&
+        data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role in ['owner', 'admin', 'manager', 'agent', 'viewer'] &&
+        data.status in ['active', 'invited', 'suspended'] &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidLead(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'name', 'email', 'source', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'name', 'email', 'phone', 'company', 'source', 'interestedService', 'status', 'assignedTo', 'notes', 'estimatedValue', 'lastContactAt', 'createdAt', 'updatedAt']) &&
+        data.orgId == orgId &&
+        data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
+        isValidMemberUids(data.memberUids) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('company' in data) || (data.company is string && data.company.size() <= 120)) &&
+        data.source is string && data.source.size() <= 60 &&
+        (!('interestedService' in data) || (data.interestedService is string && data.interestedService.size() <= 120)) &&
+        data.status in ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'] &&
+        (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 120)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        (!('estimatedValue' in data) || (data.estimatedValue is int || data.estimatedValue is float)) &&
+        (!('lastContactAt' in data) || (data.lastContactAt is string && data.lastContactAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidDeal(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'name', 'contactName', 'value', 'stage', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'name', 'contactName', 'value', 'expectedCloseDate', 'stage', 'assignedTo', 'createdAt', 'updatedAt']) &&
+        data.orgId == orgId &&
+        data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
+        isValidMemberUids(data.memberUids) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120 &&
+        (data.value is int || data.value is float) && data.value >= 0 &&
+        (!('expectedCloseDate' in data) || (data.expectedCloseDate is string && data.expectedCloseDate.size() <= 32)) &&
+        data.stage in ['Discovery', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'] &&
+        (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 120)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAppointment(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'customerName', 'customerEmail', 'serviceName', 'date', 'timeSlot', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'customerName', 'customerEmail', 'customerPhone', 'serviceName', 'date', 'timeSlot', 'durationMinutes', 'timezone', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        data.orgId == orgId &&
+        data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
+        isValidMemberUids(data.memberUids) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerEmail is string && data.customerEmail.size() <= 200 &&
+        (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 32)) &&
+        data.serviceName is string && data.serviceName.size() <= 120 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.timeSlot is string && data.timeSlot.size() <= 20 &&
+        (!('durationMinutes' in data) || (data.durationMinutes is int || data.durationMinutes is float)) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 80)) &&
+        data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled', 'No Show'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidWorkspaceSubdoc(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'createdAt']) &&
+        data.orgId == orgId &&
+        data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
+        isValidMemberUids(data.memberUids) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['orgId', 'orgName', 'userId', 'userEmail', 'subject', 'message', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'orgName', 'userId', 'userEmail', 'subject', 'message', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.orgId is string && data.orgId.size() <= 128 &&
+        data.orgName is string && data.orgName.size() <= 120 &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.userEmail is string && data.userEmail.size() <= 200 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        data.priority in ['low', 'medium', 'high'] &&
+        data.status in ['open', 'in_progress', 'resolved'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerified() && request.auth.token.email == 'govrelations@mgadvtservices.com';
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == request.auth.uid;
+      allow update: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'defaultOrgId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && (isOrgMember(orgId) || isAdmin());
+      allow list: if isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        request.auth.uid in existing().memberUids ||
+        request.auth.token.email == 'govrelations@mgadvtservices.com'
+      );
+      allow create: if isValidId(orgId) && isVerified() &&
+        isValidOrganization(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().suspended == false;
+      allow update: if isValidId(orgId) && isValidOrganization(incoming()) && (
+        isAdmin() ||
+        (
+          isOrgOwner(orgId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().suspended == existing().suspended &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'industry', 'website', 'email', 'phone', 'country', 'timezone',
+            'goals', 'planId', 'subscriptionStatus', 'trialEndsAt', 'onboardingCompleted',
+            'workingHours', 'memberUids', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(orgId) && isAdmin();
+
+      match /members/{memberId} {
+        allow get: if isValidId(orgId) && isValidId(memberId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() && (
+          existing().orgOwnerId == request.auth.uid ||
+          existing().uid == request.auth.uid ||
+          request.auth.token.email == 'govrelations@mgadvtservices.com'
+        );
+        allow create: if isValidId(orgId) && isValidId(memberId) && isVerified() &&
+          isValidMember(incoming(), orgId) &&
+          (isOrgOwner(orgId) || (memberId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'owner'));
+        allow update: if isValidId(orgId) && isValidId(memberId) && isValidMember(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          (isAdmin() || (isOrgOwner(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'name'])));
+        allow delete: if isValidId(orgId) && isValidId(memberId) && (isOrgOwner(orgId) || isAdmin());
+      }
+
+      match /leads/{leadId} {
+        allow get: if isValidId(orgId) && isValidId(leadId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() && (existing().orgOwnerId == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow create: if isValidId(orgId) && isValidId(leadId) && isOrgEditor(orgId) && isValidLead(incoming(), orgId);
+        allow update: if isValidId(orgId) && isValidId(leadId) && isOrgEditor(orgId) &&
+          isValidLead(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'email', 'phone', 'company', 'source', 'interestedService',
+            'status', 'assignedTo', 'notes', 'estimatedValue', 'lastContactAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(orgId) && isValidId(leadId) && isOrgEditor(orgId);
+      }
+
+      match /deals/{dealId} {
+        allow get: if isValidId(orgId) && isValidId(dealId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() && (existing().orgOwnerId == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow create: if isValidId(orgId) && isValidId(dealId) && isOrgEditor(orgId) && isValidDeal(incoming(), orgId);
+        allow update: if isValidId(orgId) && isValidId(dealId) && isOrgEditor(orgId) &&
+          isValidDeal(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'contactName', 'value', 'expectedCloseDate', 'stage', 'assignedTo', 'updatedAt'
+          ]);
+        allow delete: if isValidId(orgId) && isValidId(dealId) && isOrgEditor(orgId);
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(orgId) && isValidId(appointmentId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() && (existing().orgOwnerId == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow create: if isValidId(orgId) && isValidId(appointmentId) && isOrgEditor(orgId) && isValidAppointment(incoming(), orgId);
+        allow update: if isValidId(orgId) && isValidId(appointmentId) && isOrgEditor(orgId) &&
+          isValidAppointment(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName', 'customerEmail', 'customerPhone', 'serviceName', 'date',
+            'timeSlot', 'durationMinutes', 'timezone', 'status', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(orgId) && isValidId(appointmentId) && isOrgEditor(orgId);
+      }
+
+      match /{subcollection}/{docId} {
+        allow get: if isValidId(orgId) && isValidId(docId) &&
+          subcollection in ['assistants', 'conversations', 'workflows', 'workflowExecutions', 'emailLogs', 'whatsappTemplates', 'integrations', 'tasks', 'invoices', 'usage', 'activityLogs', 'contacts'] &&
+          (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() &&
+          subcollection in ['assistants', 'conversations', 'workflows', 'workflowExecutions', 'emailLogs', 'whatsappTemplates', 'integrations', 'tasks', 'invoices', 'usage', 'activityLogs', 'contacts'] &&
+          (existing().orgOwnerId == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow create: if isValidId(orgId) && isValidId(docId) &&
+          subcollection in ['assistants', 'conversations', 'workflows', 'workflowExecutions', 'emailLogs', 'whatsappTemplates', 'integrations', 'tasks', 'invoices', 'usage', 'activityLogs', 'contacts'] &&
+          isOrgEditor(orgId) && isValidWorkspaceSubdoc(incoming(), orgId);
+        allow update: if isValidId(orgId) && isValidId(docId) &&
+          subcollection in ['assistants', 'conversations', 'workflows', 'workflowExecutions', 'emailLogs', 'whatsappTemplates', 'integrations', 'tasks', 'invoices', 'usage', 'activityLogs', 'contacts'] &&
+          isOrgEditor(orgId) && isValidWorkspaceSubdoc(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(orgId) && isValidId(docId) &&
+          subcollection in ['assistants', 'conversations', 'workflows', 'workflowExecutions', 'emailLogs', 'whatsappTemplates', 'integrations', 'tasks', 'invoices', 'usage', 'activityLogs', 'contacts'] &&
+          isOrgEditor(orgId);
+      }
+
+      match /conversations/{conversationId}/messages/{messageId} {
+        allow get: if isValidId(orgId) && isValidId(conversationId) && isValidId(messageId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isVerified() && (existing().orgOwnerId == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow create: if isValidId(orgId) && isValidId(conversationId) && isValidId(messageId) && isOrgEditor(orgId) && isValidWorkspaceSubdoc(incoming(), orgId);
+        allow update: if isValidId(orgId) && isValidId(conversationId) && isValidId(messageId) && isOrgEditor(orgId) && isValidWorkspaceSubdoc(incoming(), orgId) &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(orgId) && isValidId(conversationId) && isValidId(messageId) && isOrgEditor(orgId);
+      }
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isVerified() && (existing().userId == request.auth.uid || request.auth.token.email == 'govrelations@mgadvtservices.com');
+      allow create: if isValidId(ticketId) && isVerified() && isValidSupportTicket(incoming()) && incoming().userId == request.auth.uid && incoming().status == 'open';
+      allow update: if isValidId(ticketId) && isAdmin() && isValidSupportTicket(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'updatedAt']);
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isVerified();
+      allow list: if isVerified() && existing().active is bool;
+      allow create, update, delete: if isValidId(announcementId) && isAdmin();
+    }
+  }
+}

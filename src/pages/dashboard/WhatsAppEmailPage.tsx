@@ -1,0 +1,375 @@
+import { useState } from 'react';
+import { Copy, Mail, MessageSquare, Plus, Send } from 'lucide-react';
+import { useApp } from '../../contexts/AppContext';
+
+export function WhatsAppPage() {
+  const {
+    whatsappTemplates,
+    addWhatsAppTemplate,
+    integrations,
+    testIntegrationConnection,
+    getAuthHeaders,
+    notify,
+  } = useApp();
+
+  const waIntegration = integrations.find((i) => i.provider === 'whatsapp');
+  const webhookUrl = `${window.location.origin}/api/webhooks/whatsapp`;
+
+  const [tplName, setTplName] = useState('');
+  const [tplCat, setTplCat] = useState<'UTILITY' | 'MARKETING'>('UTILITY');
+  const [tplBody, setTplBody] = useState('');
+
+  const [testPhone, setTestPhone] = useState('+91 ');
+  const [testMessage, setTestMessage] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const handleCreateTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tplName.trim() || !tplBody.trim()) {
+      notify('Template name and body are required', 'error');
+      return;
+    }
+    await addWhatsAppTemplate({
+      name: tplName.trim().toLowerCase().replace(/\s+/g, '_'),
+      category: tplCat,
+      language: 'en',
+      body: tplBody.trim(),
+      approvalStatus: 'pending',
+    });
+    setTplName('');
+    setTplBody('');
+  };
+
+  const handleSendWhatsApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/whatsapp/send', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ to: testPhone, message: testMessage }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('WhatsApp dispatch requires credentials', 'error', data.error);
+        return;
+      }
+      notify('WhatsApp message dispatched via Cloud API', 'success', `ID: ${data.providerMessageId}`);
+      setTestMessage('');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold">WhatsApp Business Cloud API</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Official Meta Cloud API messaging, webhook verification, and approved templates
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => testIntegrationConnection('whatsapp')}
+          className="px-4 py-2 text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg self-start"
+        >
+          Verify Server Credentials
+        </button>
+      </div>
+
+      {/* Connection & Webhook Status */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <p className="text-xs font-semibold text-slate-500">Cloud API Connection Status</p>
+          <p className={`mt-1 text-sm font-semibold ${waIntegration?.connected ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {waIntegration?.connected ? 'Connected via Server Secrets' : 'Not Connected — Credentials Required'}
+          </p>
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+            {waIntegration?.configSummary}
+          </p>
+          <p className="mt-3 text-xs text-slate-500">
+            Only official Meta WhatsApp Business Cloud API templates and 24-hour customer service windows are supported.
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-slate-500">Meta Webhook Callback URL</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg truncate">
+              {webhookUrl}
+            </code>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(webhookUrl);
+                notify('Webhook URL copied', 'success');
+              }}
+              aria-label="Copy WhatsApp webhook URL"
+              className="p-2 border border-slate-200 dark:border-slate-800 rounded-lg"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Set <code className="font-mono">WHATSAPP_VERIFY_TOKEN</code> in server environment variables to verify Meta webhook challenges.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Outbound Cloud API Dispatch */}
+        <form onSubmit={handleSendWhatsApp} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-sm font-semibold">Send Outbound Cloud API Message</h3>
+          </div>
+          <div>
+            <label htmlFor="wa-phone" className="block text-xs font-medium mb-1">Recipient WhatsApp Number</label>
+            <input id="wa-phone" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" required />
+          </div>
+          <div>
+            <label htmlFor="wa-msg" className="block text-xs font-medium mb-1">Message Text</label>
+            <textarea id="wa-msg" rows={3} value={testMessage} onChange={(e) => setTestMessage(e.target.value)} placeholder="Hello! Confirming your scheduled consultation..." className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" required />
+          </div>
+          <button type="submit" disabled={sending} className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg">
+            <Send className="w-3.5 h-3.5" /> {sending ? 'Dispatching...' : 'Send via Cloud API'}
+          </button>
+        </form>
+
+        {/* Approved Templates */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <h3 className="text-sm font-semibold">Message Templates</h3>
+          <div className="space-y-2.5 max-h-48 overflow-y-auto">
+            {whatsappTemplates.map((t) => (
+              <div key={t.id} className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
+                <div className="flex items-center justify-between font-semibold">
+                  <span className="font-mono">{t.name}</span>
+                  <span className={t.approvalStatus === 'approved' ? 'text-emerald-600' : 'text-amber-600'}>
+                    {t.approvalStatus.toUpperCase()}
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-600 dark:text-slate-400">{t.body}</p>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={handleCreateTemplate} className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <p className="text-xs font-semibold">Submit New Template</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="template_name" aria-label="Template name" className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+              <select value={tplCat} onChange={(e) => setTplCat(e.target.value as 'UTILITY' | 'MARKETING')} aria-label="Template category" className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950">
+                <option value="UTILITY">UTILITY</option>
+                <option value="MARKETING">MARKETING</option>
+              </select>
+            </div>
+            <input value={tplBody} onChange={(e) => setTplBody(e.target.value)} placeholder="Template body with {{1}} variables..." aria-label="Template body" className="w-full px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+            <button type="submit" className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg">
+              <Plus className="w-3.5 h-3.5" /> Add Template
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EmailAssistantPage() {
+  const { emailLogs, addEmailLog, organization, usage, incrementAiUsage, getAuthHeaders, notify } = useApp();
+
+  const [purpose, setPurpose] = useState('Sales Follow-up');
+  const [recipient, setRecipient] = useState('rohan@malhotradental.in');
+  const [tone, setTone] = useState('Consultative');
+  const [language, setLanguage] = useState('English');
+  const [details, setDetails] = useState('Follow up on WhatsApp appointment automation demo and share ₹2,999/mo Professional plan highlights.');
+
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGenerating(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/ai/email', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          planId: organization?.planId || 'professional',
+          currentAiUsage: usage.aiRequests,
+          purpose,
+          recipient,
+          tone,
+          language,
+          details,
+          businessName: organization?.name || 'AutomateAI Workspace',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('AI Email error', 'error', data.error);
+        return;
+      }
+      incrementAiUsage();
+      setSubject(data.subject);
+      setBody(data.body);
+      notify('AI email draft generated', 'success');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    if (!subject.trim() || !body.trim()) {
+      notify('Generate or write a subject and body first', 'error');
+      return;
+    }
+    await addEmailLog({
+      recipient,
+      subject,
+      body,
+      purpose,
+      tone,
+      status: 'draft',
+      provider: 'Draft',
+    });
+    notify('Email draft saved', 'success');
+  };
+
+  const handleSendEmail = async () => {
+    if (!recipient.includes('@') || !subject.trim() || !body.trim()) {
+      notify('Recipient email, subject, and body are required', 'error');
+      return;
+    }
+    setSending(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/email/send', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ to: recipient, subject, body }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('Email delivery blocked', 'error', data.error);
+        return;
+      }
+      await addEmailLog({
+        recipient,
+        subject,
+        body,
+        purpose,
+        tone,
+        status: 'sent',
+        provider: 'Resend',
+      });
+      notify('Email sent via Resend', 'success');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div>
+        <h2 className="font-display text-xl font-bold">AI Email Assistant</h2>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Generate tailored emails with Gemini, edit drafts, and send through verified Resend / SMTP providers
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <form onSubmit={handleGenerate} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <h3 className="text-sm font-semibold">1. Email Brief</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="em-purp" className="block text-xs font-medium mb-1">Purpose</label>
+              <select id="em-purp" value={purpose} onChange={(e) => setPurpose(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950">
+                <option>Sales Follow-up</option>
+                <option>Customer Support Reply</option>
+                <option>Appointment Confirmation</option>
+                <option>Welcome Email</option>
+                <option>Marketing Announcement</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="em-tone" className="block text-xs font-medium mb-1">Tone</label>
+              <select id="em-tone" value={tone} onChange={(e) => setTone(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950">
+                <option>Consultative</option>
+                <option>Professional</option>
+                <option>Warm & Friendly</option>
+                <option>Concise</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="em-rec" className="block text-xs font-medium mb-1">Recipient</label>
+              <input id="em-rec" type="email" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" required />
+            </div>
+            <div>
+              <label htmlFor="em-lang" className="block text-xs font-medium mb-1">Language</label>
+              <input id="em-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="em-det" className="block text-xs font-medium mb-1">Key Details</label>
+            <textarea id="em-det" rows={3} value={details} onChange={(e) => setDetails(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" required />
+          </div>
+          <button type="submit" disabled={generating} className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">
+            {generating ? 'Drafting with AI...' : 'Generate Email Draft'}
+          </button>
+        </form>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <h3 className="text-sm font-semibold">2. Draft Editor & Delivery</h3>
+          <div>
+            <label htmlFor="em-sub" className="block text-xs font-medium mb-1">Subject</label>
+            <input id="em-sub" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Generated subject will appear here..." className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+          </div>
+          <div>
+            <label htmlFor="em-body" className="block text-xs font-medium mb-1">Email Body</label>
+            <textarea id="em-body" rows={7} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Generated draft body will appear here..." className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(`Subject: ${subject}\n\n${body}`);
+                notify('Copied email content', 'success');
+              }}
+              className="px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-lg inline-flex items-center gap-1"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy
+            </button>
+            <button type="button" onClick={handleSaveDraft} className="px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-lg">
+              Save Draft
+            </button>
+            <button type="button" disabled={sending} onClick={handleSendEmail} className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-white dark:text-slate-900 rounded-lg inline-flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5" /> {sending ? 'Sending...' : 'Send via Resend'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Email History */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <h3 className="text-sm font-semibold mb-3">Drafts & Sent History</h3>
+        <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          {emailLogs.map((log) => (
+            <div key={log.id} className="py-3 flex items-center justify-between gap-4">
+              <div>
+                <p className="font-semibold">{log.subject}</p>
+                <p className="text-slate-500">To: {log.recipient} · {log.purpose} · {log.provider}</p>
+              </div>
+              <span className="font-mono uppercase text-slate-500">{log.status}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
