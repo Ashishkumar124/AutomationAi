@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bot, Copy, Plus, Send, User } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import type { AIAssistant, ConversationStatus } from '../../types/saas';
@@ -17,6 +17,12 @@ export function ConversationsPage() {
   } = useApp();
 
   const [selectedId, setSelectedId] = useState(conversations[0]?.id || '');
+
+  useEffect(() => {
+    if (!selectedId && conversations[0]) {
+      setSelectedId(conversations[0].id);
+    }
+  }, [conversations, selectedId]);
   const [search, setSearch] = useState('');
   const [replyText, setReplyText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
@@ -80,7 +86,7 @@ export function ConversationsPage() {
 
   return (
     <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-5 h-[calc(100vh-10rem)] min-h-[540px]">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden">
+      <div className="surface-luxury rounded-2xl flex flex-col overflow-hidden">
         <div className="p-3.5 border-b border-slate-200 dark:border-slate-800">
           <input
             type="search"
@@ -88,45 +94,51 @@ export function ConversationsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search conversations..."
             aria-label="Search conversations"
-            className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950"
+            className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
           />
         </div>
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-          {filtered.map((conv) => (
-            <button
-              key={conv.id}
-              type="button"
-              onClick={() => setSelectedId(conv.id)}
-              className={`w-full text-left p-4 transition-colors ${
-                activeConv?.id === conv.id
-                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
-                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">{conv.customerName}</span>
-                <span className="text-xs text-slate-500">{conv.channel}</span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 truncate">{conv.lastMessage}</p>
-              <p className="mt-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                Status: {conv.status.toUpperCase()} · {conv.assignedTo}
-              </p>
-            </button>
-          ))}
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-200/80 dark:divide-slate-800">
+          {filtered.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No conversations recorded yet.
+            </div>
+          ) : (
+            filtered.map((conv) => (
+              <button
+                key={conv.id}
+                type="button"
+                onClick={() => setSelectedId(conv.id)}
+                className={`w-full text-left p-4 transition-colors ${
+                  activeConv?.id === conv.id
+                    ? 'sidebar-active-gradient'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-950 dark:text-white">{conv.customerName}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{conv.channel}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 truncate">{conv.lastMessage}</p>
+                <p className="mt-1.5 text-xs font-medium text-blue-700 dark:text-sky-300">
+                  Status: {conv.status.toUpperCase()} · {conv.assignedTo}
+                </p>
+              </button>
+            ))
+          )}
         </div>
       </div>
 
-      <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden">
+      <div className="lg:col-span-2 surface-luxury rounded-2xl flex flex-col overflow-hidden">
         {!activeConv ? (
-          <div className="flex-1 flex items-center justify-center text-sm text-slate-500">
+          <div className="flex-1 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
             Select a conversation to view history.
           </div>
         ) : (
           <>
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold">{activeConv.customerName}</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="text-sm font-semibold text-slate-950 dark:text-white">{activeConv.customerName}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {activeConv.customerEmail} · {activeConv.customerPhone} · {activeConv.channel}
                 </p>
               </div>
@@ -135,7 +147,7 @@ export function ConversationsPage() {
                   aria-label="Conversation status"
                   value={activeConv.status}
                   onChange={(e) => updateConversationStatus(activeConv.id, e.target.value as ConversationStatus)}
-                  className="px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950"
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 >
                   <option value="ai">AI Handled</option>
                   <option value="human">Human Agent</option>
@@ -145,21 +157,21 @@ export function ConversationsPage() {
                   type="button"
                   disabled={aiLoading}
                   onClick={handleGenerateAiReply}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-60"
+                  className="px-3.5 py-1.5 text-xs font-semibold btn-gradient-primary rounded-xl"
                 >
                   {aiLoading ? 'Generating...' : 'AI Draft & Send'}
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50 dark:bg-slate-950/50">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F8F7F4] dark:bg-slate-950/60">
               {activeConv.messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`max-w-[80%] rounded-xl p-3 text-sm ${
+                  className={`max-w-[80%] rounded-2xl p-3.5 text-sm ${
                     m.sender === 'customer'
-                      ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mr-auto'
-                      : 'bg-indigo-600 text-white ml-auto'
+                      ? 'surface-luxury text-slate-900 dark:text-slate-100 mr-auto'
+                      : 'bg-obsidian-gradient text-white ml-auto shadow-md'
                   }`}
                 >
                   <p className="text-xs opacity-75 mb-1">
@@ -176,12 +188,12 @@ export function ConversationsPage() {
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder="Write a reply as human agent..."
                 aria-label="Reply message"
-                className="flex-1 px-3.5 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950"
+                className="flex-1 px-3.5 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
               />
               <button
                 type="submit"
                 aria-label="Send agent reply"
-                className="px-4 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5"
+                className="px-4 py-2 btn-gradient-primary text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
               >
                 <Send className="w-3.5 h-3.5" /> Send
               </button>
@@ -197,6 +209,7 @@ export function AssistantsPage() {
   const { assistants, saveAssistant, organization, usage, incrementAiUsage, getAuthHeaders, notify } = useApp();
   const initial = assistants[0];
 
+  const [hydratedAssistantId, setHydratedAssistantId] = useState(initial?.id || '');
   const [id, setId] = useState(initial?.id || `ast-${Date.now()}`);
   const [name, setName] = useState(initial?.name || 'Aria — Sales & Support');
   const [personality, setPersonality] = useState(initial?.personality || 'Warm, concise, accurate');
@@ -209,13 +222,37 @@ export function AssistantsPage() {
   const [handoffEnabled, setHandoffEnabled] = useState(initial?.handoffEnabled ?? true);
   const [websiteUrl, setWebsiteUrl] = useState(organization?.website || '');
 
+  useEffect(() => {
+    if (!hydratedAssistantId && initial) {
+      setHydratedAssistantId(initial.id);
+      setId(initial.id);
+      setName(initial.name);
+      setPersonality(initial.personality);
+      setTone(initial.tone);
+      setLanguage(initial.language);
+      setBusinessDescription(initial.businessDescription);
+      setKnowledgeText(initial.knowledgeText);
+      setWelcomeMessage(initial.welcomeMessage);
+      setFallbackMessage(initial.fallbackMessage);
+      setHandoffEnabled(initial.handoffEnabled);
+    }
+  }, [initial, hydratedAssistantId]);
+
+  useEffect(() => {
+    if (!websiteUrl && organization?.website) {
+      setWebsiteUrl(organization.website);
+    }
+  }, [organization?.website, websiteUrl]);
+
   const [previewMessages, setPreviewMessages] = useState<{ sender: 'customer' | 'ai'; text: string }[]>([
     { sender: 'ai', text: initial?.welcomeMessage || 'Hello! Ask me anything about our services or pricing.' },
   ]);
   const [previewInput, setPreviewInput] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  const embedCode = `<script src="${window.location.origin}/widget.js" data-org="${organization?.id || 'demo'}" data-assistant="${id}" async></script>`;
+  const embedCode = `<script src="${window.location.origin}/widget.js" data-org="${organization?.id || 'YOUR_ORG_ID'}" data-assistant="${id}" async></script>`;
+  const inputClass =
+    'w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,8 +345,8 @@ export function AssistantsPage() {
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-bold">AI Customer Support Assistants</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white">AI Customer Support Assistants</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Configure multi-language assistants, upload knowledge sources, and preview live responses
           </p>
         </div>
@@ -321,7 +358,7 @@ export function AssistantsPage() {
             setName('New Support Assistant');
             setKnowledgeText('');
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold btn-gradient-primary rounded-xl"
         >
           <Plus className="w-3.5 h-3.5" /> New Assistant
         </button>
@@ -334,8 +371,8 @@ export function AssistantsPage() {
               key={a.id}
               type="button"
               onClick={() => selectAssistant(a)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border ${
-                id === a.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border ${
+                id === a.id ? 'btn-gradient-primary border-transparent' : 'surface-luxury text-slate-700 dark:text-slate-200'
               }`}
             >
               {a.name}
@@ -345,23 +382,23 @@ export function AssistantsPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <form onSubmit={handleSave} className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <form onSubmit={handleSave} className="lg:col-span-2 surface-luxury rounded-2xl p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="ast-name" className="block text-xs font-medium mb-1">Assistant Name</label>
-              <input id="ast-name" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" required />
+              <label htmlFor="ast-name" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Assistant Name</label>
+              <input id="ast-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} required />
             </div>
             <div>
-              <label htmlFor="ast-lang" className="block text-xs font-medium mb-1">Supported Language</label>
-              <input id="ast-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+              <label htmlFor="ast-lang" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Supported Language</label>
+              <input id="ast-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className={inputClass} />
             </div>
             <div>
-              <label htmlFor="ast-pers" className="block text-xs font-medium mb-1">Personality</label>
-              <input id="ast-pers" value={personality} onChange={(e) => setPersonality(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+              <label htmlFor="ast-pers" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Personality</label>
+              <input id="ast-pers" value={personality} onChange={(e) => setPersonality(e.target.value)} className={inputClass} />
             </div>
             <div>
-              <label htmlFor="ast-tone" className="block text-xs font-medium mb-1">Response Tone</label>
-              <select id="ast-tone" value={tone} onChange={(e) => setTone(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950">
+              <label htmlFor="ast-tone" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Response Tone</label>
+              <select id="ast-tone" value={tone} onChange={(e) => setTone(e.target.value)} className={inputClass}>
                 <option>Professional</option>
                 <option>Friendly</option>
                 <option>Consultative</option>
@@ -371,39 +408,39 @@ export function AssistantsPage() {
           </div>
 
           <div>
-            <label htmlFor="ast-desc" className="block text-xs font-medium mb-1">Business Information</label>
-            <textarea id="ast-desc" rows={2} value={businessDescription} onChange={(e) => setBusinessDescription(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+            <label htmlFor="ast-desc" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Business Information</label>
+            <textarea id="ast-desc" rows={2} value={businessDescription} onChange={(e) => setBusinessDescription(e.target.value)} className={inputClass} />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label htmlFor="ast-kb" className="text-xs font-medium">Knowledge Base & FAQs</label>
-              <label className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer hover:underline">
+              <label htmlFor="ast-kb" className="text-xs font-medium text-slate-700 dark:text-slate-200">Knowledge Base & FAQs</label>
+              <label className="text-xs font-semibold text-blue-700 dark:text-sky-300 cursor-pointer hover:underline">
                 Upload .txt / .md / .csv
                 <input type="file" accept=".txt,.md,.csv" onChange={handleKnowledgeUpload} className="sr-only" />
               </label>
             </div>
-            <textarea id="ast-kb" rows={4} value={knowledgeText} onChange={(e) => setKnowledgeText(e.target.value)} placeholder="Paste product pricing, FAQs, policies, or upload text documents..." className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+            <textarea id="ast-kb" rows={4} value={knowledgeText} onChange={(e) => setKnowledgeText(e.target.value)} placeholder="Paste product pricing, FAQs, policies, or upload text documents..." className={inputClass} />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="ast-url" className="block text-xs font-medium mb-1">Website Knowledge URL</label>
-              <input id="ast-url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://yourcompany.com/faq" className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+              <label htmlFor="ast-url" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Website Knowledge URL</label>
+              <input id="ast-url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://yourcompany.com/faq" className={inputClass} />
             </div>
             <div>
-              <label htmlFor="ast-fb" className="block text-xs font-medium mb-1">Fallback Message</label>
-              <input id="ast-fb" value={fallbackMessage} onChange={(e) => setFallbackMessage(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950" />
+              <label htmlFor="ast-fb" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Fallback Message</label>
+              <input id="ast-fb" value={fallbackMessage} onChange={(e) => setFallbackMessage(e.target.value)} className={inputClass} />
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-medium">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
             <input type="checkbox" checked={handoffEnabled} onChange={(e) => setHandoffEnabled(e.target.checked)} />
             <span>Enable automatic human agent handoff when requested</span>
           </label>
 
           <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-            <button type="submit" className="px-5 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">
+            <button type="submit" className="px-5 py-2.5 text-xs font-semibold btn-gradient-primary rounded-xl">
               Save Assistant Configuration
             </button>
             <button
@@ -412,63 +449,65 @@ export function AssistantsPage() {
                 navigator.clipboard?.writeText(embedCode);
                 notify('Website embed script copied', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-lg"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Copy className="w-3.5 h-3.5" /> Copy Website Embed Code
             </button>
           </div>
-          <pre className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs overflow-x-auto text-slate-600 dark:text-slate-400">
+          <pre className="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs overflow-x-auto text-slate-700 dark:text-slate-300">
             {embedCode}
           </pre>
         </form>
 
         {/* Live Chatbot Preview */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden h-[560px]">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
-            <Bot className="w-5 h-5 text-indigo-600" />
-            <div>
-              <h3 className="text-sm font-semibold">Live Chatbot Preview</h3>
-              <p className="text-xs text-slate-500">Powered by server-side Gemini AI</p>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50 dark:bg-slate-950/50">
-            {previewMessages.map((m, idx) => (
-              <div
-                key={idx}
-                className={`max-w-[85%] rounded-xl p-3 text-xs leading-relaxed ${
-                  m.sender === 'ai'
-                    ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mr-auto'
-                    : 'bg-indigo-600 text-white ml-auto'
-                }`}
-              >
-                <div className="flex items-center gap-1 opacity-70 mb-1">
-                  {m.sender === 'ai' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                  <span>{m.sender === 'ai' ? name : 'Visitor'}</span>
-                </div>
-                <p>{m.text}</p>
+        <div className="border-gradient-frame rounded-2xl h-[560px]">
+          <div className="surface-luxury rounded-[15px] flex flex-col overflow-hidden h-full">
+            <div className="bg-obsidian-gradient text-white p-4 flex items-center gap-2.5">
+              <Bot className="w-5 h-5 text-sky-300" />
+              <div>
+                <h3 className="text-sm font-semibold">Live Chatbot Preview</h3>
+                <p className="text-xs text-sky-200/85">Powered by server-side Gemini AI</p>
               </div>
-            ))}
-            {previewLoading && <p className="text-xs text-slate-400">Thinking...</p>}
-          </div>
+            </div>
 
-          <form onSubmit={handlePreviewSend} className="p-3 border-t border-slate-200 dark:border-slate-800 flex gap-2">
-            <input
-              value={previewInput}
-              onChange={(e) => setPreviewInput(e.target.value)}
-              placeholder="Ask about pricing or booking..."
-              aria-label="Test chatbot message"
-              className="flex-1 px-3 py-2 text-xs border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950"
-            />
-            <button
-              type="submit"
-              disabled={previewLoading}
-              aria-label="Send test message"
-              className="px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg"
-            >
-              Send
-            </button>
-          </form>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F8F7F4] dark:bg-slate-950/60">
+              {previewMessages.map((m, idx) => (
+                <div
+                  key={idx}
+                  className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${
+                    m.sender === 'ai'
+                      ? 'surface-luxury text-slate-900 dark:text-slate-100 mr-auto'
+                      : 'bg-obsidian-gradient text-white ml-auto'
+                  }`}
+                >
+                  <div className="flex items-center gap-1 opacity-70 mb-1">
+                    {m.sender === 'ai' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+                    <span>{m.sender === 'ai' ? name : 'Visitor'}</span>
+                  </div>
+                  <p>{m.text}</p>
+                </div>
+              ))}
+              {previewLoading && <p className="text-xs text-slate-500 dark:text-slate-400">Thinking...</p>}
+            </div>
+
+            <form onSubmit={handlePreviewSend} className="p-3 border-t border-slate-200 dark:border-slate-800 flex gap-2">
+              <input
+                value={previewInput}
+                onChange={(e) => setPreviewInput(e.target.value)}
+                placeholder="Ask about pricing or booking..."
+                aria-label="Test chatbot message"
+                className="flex-1 px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
+              />
+              <button
+                type="submit"
+                disabled={previewLoading}
+                aria-label="Send test message"
+                className="px-3.5 py-2 btn-gradient-primary text-xs font-semibold rounded-xl"
+              >
+                Send
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </div>

@@ -59,6 +59,13 @@ export function evaluateConditionNode(
   };
 }
 
+function interpolateTemplate(template: string, payload: WorkflowContextPayload): string {
+  return template
+    .replaceAll('{{name}}', payload.leadName || 'there')
+    .replaceAll('{{email}}', payload.leadEmail || 'lead@example.com')
+    .replaceAll('{{phone}}', payload.leadPhone || '+91-0000000000');
+}
+
 export function executeWorkflowNodes(
   workflow: Pick<Workflow, 'id' | 'name' | 'triggerType' | 'nodes'>,
   payload: WorkflowContextPayload
@@ -95,8 +102,10 @@ export function executeWorkflowNodes(
       }
     } else if (node.kind === 'action') {
       if (node.type === 'send_whatsapp') {
-        const msg = (node.config.message || 'Hi {{name}}, thanks for reaching out!')
-          .replace('{{name}}', payload.leadName || 'there');
+        const msg = interpolateTemplate(
+          node.config.message || 'Hi {{name}}, thanks for reaching out!',
+          payload
+        );
         mutations.outboundWhatsApp = {
           to: payload.leadPhone || '+91-0000000000',
           message: msg,
@@ -108,9 +117,14 @@ export function executeWorkflowNodes(
           ok: true,
         });
       } else if (node.type === 'send_email') {
-        const subject = node.config.subject || `Following up from AutomateAI`;
-        const body = (node.config.message || `Hi {{name}}, thank you for your enquiry.`)
-          .replace('{{name}}', payload.leadName || 'there');
+        const subject = interpolateTemplate(
+          node.config.subject || `Following up from AutomateAI`,
+          payload
+        );
+        const body = interpolateTemplate(
+          node.config.message || `Hi {{name}}, thank you for your enquiry.`,
+          payload
+        );
         mutations.outboundEmail = {
           to: payload.leadEmail || 'lead@example.com',
           subject,
@@ -141,7 +155,10 @@ export function executeWorkflowNodes(
           ok: true,
         });
       } else if (node.type === 'create_task' || node.type === 'schedule_follow_up') {
-        const title = node.config.title || `Follow up with ${payload.leadName || 'new lead'}`;
+        const title = interpolateTemplate(
+          node.config.title || `Follow up with ${payload.leadName || 'new lead'}`,
+          payload
+        );
         mutations.createdTaskTitle = title;
         stepsLog.push({
           nodeId: node.id,
@@ -150,7 +167,10 @@ export function executeWorkflowNodes(
           ok: true,
         });
       } else if (node.type === 'notify_team') {
-        const note = node.config.message || `New activity for ${payload.leadName || 'prospect'}`;
+        const note = interpolateTemplate(
+          node.config.message || `New activity for ${payload.leadName || 'prospect'}`,
+          payload
+        );
         mutations.notificationMessage = note;
         stepsLog.push({
           nodeId: node.id,

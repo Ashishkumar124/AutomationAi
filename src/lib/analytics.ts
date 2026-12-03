@@ -165,6 +165,35 @@ export function exportLeadsToCsv(leads: Lead[]): string {
   return [headers.join(','), ...rows].join('\n');
 }
 
+function parseCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cols.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cols.push(current.trim());
+  return cols;
+}
+
 export function parseLeadsCsv(csvText: string): {
   name: string;
   email: string;
@@ -193,12 +222,13 @@ export function parseLeadsCsv(csvText: string): {
   }[] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cols = parseCsvLine(lines[i]);
     const name = cols[0] || '';
     const email = cols[1] || '';
     if (!name || !email) continue;
     const rawStatus = cols[6] as LeadStatus;
     const status = VALID_LEAD_STATUSES.includes(rawStatus) ? rawStatus : 'New';
+    const parsedVal = Number(cols[8]);
     rows.push({
       name,
       email,
@@ -207,7 +237,7 @@ export function parseLeadsCsv(csvText: string): {
       source: cols[4] || 'CSV Import',
       interestedService: cols[5] || 'General Automation',
       status,
-      estimatedValue: Number(cols[8]) || 15000,
+      estimatedValue: Number.isFinite(parsedVal) && parsedVal >= 0 ? parsedVal : 15000,
     });
   }
   return rows;

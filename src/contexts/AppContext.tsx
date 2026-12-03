@@ -1,15 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   onSnapshot,
   query,
   setDoc,
@@ -24,7 +28,6 @@ import {
   OperationType,
   SUPER_ADMIN_EMAIL,
 } from '../lib/firebase';
-import { createDemoSeedData } from '../lib/demoSeed';
 import { hasAppointmentConflict } from '../lib/analytics';
 import { checkPlanLimit } from '../lib/plans';
 import type {
@@ -62,16 +65,47 @@ export interface ToastItem {
   tone: 'success' | 'error' | 'info';
 }
 
+const INTEGRATION_PROVIDERS: IntegrationProvider[] = [
+  'whatsapp',
+  'openai',
+  'google_calendar',
+  'smtp',
+  'resend',
+  'razorpay',
+  'stripe',
+  'facebook_leads',
+  'google_sheets',
+  'webhooks',
+];
+
+function createInitialIntegrations(): IntegrationConfig[] {
+  const now = new Date().toISOString();
+  return INTEGRATION_PROVIDERS.map((provider) => ({
+    id: `int-${provider}`,
+    orgId: '',
+    orgOwnerId: '',
+    memberUids: [],
+    provider,
+    connected: false,
+    configSummary: 'Checking server configuration...',
+    lastTestedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }));
+}
+
 interface AppContextValue {
   user: User | null;
   authReady: boolean;
-  isDemoMode: boolean;
   isSuperAdmin: boolean;
   darkMode: boolean;
   toggleDarkMode: () => void;
-  enterDemoMode: () => void;
-  exitDemoMode: () => void;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (fullName: string, email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  reloadUser: () => Promise<boolean>;
   logout: () => Promise<void>;
   getAuthHeaders: () => Promise<Record<string, string>>;
 
@@ -163,51 +197,68 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const initialDemo = useMemo(() => createDemoSeedData(), []);
-
-  const initialAutoDemo = useMemo(
-    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1',
-    []
-  );
-
   const [user, setUser] = useState<User | null>(null);
+  const [, setAuthVersion] = useState(0);
   const [authReady, setAuthReady] = useState(false);
-  const [isDemoMode, setIsDemoMode] = useState(initialAutoDemo);
   const [darkMode, setDarkMode] = useState(false);
 
-  const [organization, setOrganization] = useState<Organization | null>(
-    initialAutoDemo ? initialDemo.organization : null
-  );
-  const [allOrganizations, setAllOrganizations] = useState<Organization[]>(initialDemo.allOrganizations);
-  const [members, setMembers] = useState<OrgMember[]>(initialAutoDemo ? initialDemo.members : []);
-  const [leads, setLeads] = useState<Lead[]>(initialAutoDemo ? initialDemo.leads : []);
-  const [contacts, setContacts] = useState<Contact[]>(initialAutoDemo ? initialDemo.contacts : []);
-  const [deals, setDeals] = useState<Deal[]>(initialAutoDemo ? initialDemo.deals : []);
-  const [appointments, setAppointments] = useState<Appointment[]>(
-    initialAutoDemo ? initialDemo.appointments : []
-  );
-  const [assistants, setAssistants] = useState<AIAssistant[]>(initialAutoDemo ? initialDemo.assistants : []);
-  const [conversations, setConversations] = useState<Conversation[]>(
-    initialAutoDemo ? initialDemo.conversations : []
-  );
-  const [workflows, setWorkflows] = useState<Workflow[]>(initialAutoDemo ? initialDemo.workflows : []);
-  const [workflowExecutions, setWorkflowExecutions] = useState<WorkflowExecution[]>(
-    initialAutoDemo ? initialDemo.workflowExecutions : []
-  );
-  const [emailLogs, setEmailLogs] = useState<EmailLog[]>(initialAutoDemo ? initialDemo.emailLogs : []);
-  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>(
-    initialAutoDemo ? initialDemo.whatsappTemplates : []
-  );
-  const [integrations, setIntegrations] = useState<IntegrationConfig[]>(initialDemo.integrations);
-  const [tasks, setTasks] = useState<TaskItem[]>(initialAutoDemo ? initialDemo.tasks : []);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialAutoDemo ? initialDemo.invoices : []);
-  const [usage, setUsage] = useState<UsageMetrics>(initialDemo.usage);
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(
-    initialAutoDemo ? initialDemo.activityLogs : []
-  );
-  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>(initialDemo.supportTickets);
-  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>(initialDemo.announcements);
+  const [organization, setOrganization] = useState<Organization | null>(null);
+  const [allOrganizations, setAllOrganizations] = useState<Organization[]>([]);
+  const [members, setMembers] = useState<OrgMember[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [deals, setDeals] = useState<Deal[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [assistants, setAssistants] = useState<AIAssistant[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [workflowExecutions, setWorkflowExecutions] = useState<WorkflowExecution[]>([]);
+  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
+  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationConfig[]>(createInitialIntegrations);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [aiRequestsCount, setAiRequestsCount] = useState(0);
+  const [messagesSentCount, setMessagesSentCount] = useState(0);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const usage: UsageMetrics = useMemo(
+    () => ({
+      aiRequests: aiRequestsCount,
+      messagesSent: messagesSentCount + emailLogs.filter((e) => e.status === 'sent').length,
+      leadsCount: leads.length,
+      assistantsCount: assistants.length,
+      teamSeats: members.length,
+      workflowRuns: workflowExecutions.length,
+    }),
+    [aiRequestsCount, messagesSentCount, emailLogs, leads.length, assistants.length, members.length, workflowExecutions.length]
+  );
+
+  const clearWorkspaceState = useCallback(() => {
+    setOrganization(null);
+    setAllOrganizations([]);
+    setMembers([]);
+    setLeads([]);
+    setContacts([]);
+    setDeals([]);
+    setAppointments([]);
+    setAssistants([]);
+    setConversations([]);
+    setWorkflows([]);
+    setWorkflowExecutions([]);
+    setEmailLogs([]);
+    setWhatsappTemplates([]);
+    setTasks([]);
+    setInvoices([]);
+    setAiRequestsCount(0);
+    setMessagesSentCount(0);
+    setActivityLogs([]);
+    setSupportTickets([]);
+    setAnnouncements([]);
+  }, []);
 
   const notify = useCallback((title: string, tone: 'success' | 'error' | 'info' = 'info', description?: string) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -229,75 +280,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const loadDemoData = useCallback(() => {
-    const seed = createDemoSeedData();
-    setOrganization(seed.organization);
-    setAllOrganizations(seed.allOrganizations);
-    setMembers(seed.members);
-    setLeads(seed.leads);
-    setContacts(seed.contacts);
-    setDeals(seed.deals);
-    setAppointments(seed.appointments);
-    setAssistants(seed.assistants);
-    setConversations(seed.conversations);
-    setWorkflows(seed.workflows);
-    setWorkflowExecutions(seed.workflowExecutions);
-    setEmailLogs(seed.emailLogs);
-    setWhatsappTemplates(seed.whatsappTemplates);
-    setIntegrations(seed.integrations);
-    setTasks(seed.tasks);
-    setInvoices(seed.invoices);
-    setUsage(seed.usage);
-    setActivityLogs(seed.activityLogs);
-    setSupportTickets(seed.supportTickets);
-    setAnnouncements(seed.announcements);
-  }, []);
-
-  const enterDemoMode = useCallback(() => {
-    setIsDemoMode(true);
-    loadDemoData();
-    notify('Interactive Demo Workspace active', 'info', 'Changes stay in your browser session until you sign in.');
-  }, [loadDemoData, notify]);
-
-  const exitDemoMode = useCallback(() => {
-    setIsDemoMode(false);
-    if (!user) {
-      setOrganization(null);
-      setLeads([]);
-    }
-  }, [user]);
-
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
-        setIsDemoMode(false);
-        try {
-          const userRef = doc(db, 'users', nextUser.uid);
-          const nowIso = new Date().toISOString();
-          await setDoc(
-            userRef,
-            {
-              uid: nextUser.uid,
-              email: nextUser.email || '',
-              fullName: nextUser.displayName || nextUser.email?.split('@')[0] || 'Founder',
-              createdAt: nowIso,
-              updatedAt: nowIso,
-            },
-            { merge: true }
-          );
-        } catch {
-          // Existing user update or permission validation handled cleanly
+        if (nextUser.emailVerified) {
+          try {
+            const userRef = doc(db, 'users', nextUser.uid);
+            const nowIso = new Date().toISOString();
+            await setDoc(
+              userRef,
+              {
+                uid: nextUser.uid,
+                email: nextUser.email || '',
+                fullName: nextUser.displayName || nextUser.email?.split('@')[0] || 'User',
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            );
+          } catch {
+            // Existing user update or permission validation handled cleanly
+          }
         }
+      } else {
+        clearWorkspaceState();
       }
     });
     return () => unsub();
-  }, []);
+  }, [clearWorkspaceState]);
+
+  const isSuperAdmin = Boolean(user && user.emailVerified && user.email === SUPER_ADMIN_EMAIL);
 
   // Load authenticated user's organization from Firestore
   useEffect(() => {
-    if (!user || isDemoMode) return;
+    if (!user || !user.emailVerified) return;
 
     const orgsQuery = query(
       collection(db, 'organizations'),
@@ -320,11 +338,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => unsub();
-  }, [user, isDemoMode]);
+  }, [user]);
+
+  // Load all organizations for verified Super Admin
+  useEffect(() => {
+    if (!isSuperAdmin) {
+      setAllOrganizations(organization ? [organization] : []);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      collection(db, 'organizations'),
+      (snap) => {
+        setAllOrganizations(snap.docs.map((d) => ({ ...(d.data() as Omit<Organization, 'id'>), id: d.id })));
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [isSuperAdmin, organization]);
+
+  // Subscribe to support tickets & platform announcements for verified users
+  useEffect(() => {
+    if (!user || !user.emailVerified) return;
+
+    const ticketQuery = isSuperAdmin
+      ? collection(db, 'supportTickets')
+      : query(collection(db, 'supportTickets'), where('userId', '==', user.uid));
+
+    const unsubTickets = onSnapshot(
+      ticketQuery,
+      (snap) => {
+        setSupportTickets(snap.docs.map((d) => ({ ...(d.data() as Omit<SupportTicket, 'id'>), id: d.id })));
+      },
+      () => {}
+    );
+
+    const annQuery = query(collection(db, 'announcements'), where('active', '==', true));
+    const unsubAnns = onSnapshot(
+      annQuery,
+      (snap) => {
+        setAnnouncements(snap.docs.map((d) => ({ ...(d.data() as Omit<PlatformAnnouncement, 'id'>), id: d.id })));
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubTickets();
+      unsubAnns();
+    };
+  }, [user, isSuperAdmin]);
 
   // Subscribe to tenant subcollections when authenticated organization is active
   useEffect(() => {
-    if (!user || isDemoMode || !organization) return;
+    if (!user || !user.emailVerified || !organization) return;
 
     const orgId = organization.id;
     const subConfigs: { name: string; setter: (items: any[]) => void }[] = [
@@ -346,10 +412,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ];
 
     const unsubs = subConfigs.map(({ name, setter }) => {
-      const q = query(
-        collection(db, 'organizations', orgId, name),
-        where('memberUids', 'array-contains', user.uid)
-      );
+      const q =
+        name === 'members'
+          ? query(collection(db, 'organizations', orgId, name), where('orgOwnerId', '==', organization.ownerId))
+          : query(collection(db, 'organizations', orgId, name), where('memberUids', 'array-contains', user.uid));
       return onSnapshot(
         q,
         (snap) => {
@@ -363,7 +429,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubs.forEach((u) => u());
-  }, [user, isDemoMode, organization]);
+  }, [user, organization]);
 
   // Refresh live integration credential status from Express server
   useEffect(() => {
@@ -384,21 +450,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, []);
 
-  const isSuperAdmin = Boolean(
-    (user && user.emailVerified && user.email === SUPER_ADMIN_EMAIL) || isDemoMode
-  );
-
   const signInWithGoogle = useCallback(async () => {
     await signInWithPopup(auth, googleAuthProvider);
     notify('Signed in with Google', 'success');
   }, [notify]);
 
+  const signInWithEmail = useCallback(
+    async (emailInput: string, passwordInput: string) => {
+      const cred = await signInWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
+      setUser(cred.user);
+      notify('Signed in to AutomateAI', 'success');
+    },
+    [notify]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (fullNameInput: string, emailInput: string, passwordInput: string) => {
+      const cred = await createUserWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
+      if (fullNameInput.trim()) {
+        await updateProfile(cred.user, { displayName: fullNameInput.trim() });
+      }
+      await sendEmailVerification(cred.user);
+      setUser(cred.user);
+      setAuthVersion((v) => v + 1);
+      notify('Account created', 'success', 'Check your inbox to verify your email address.');
+    },
+    [notify]
+  );
+
+  const sendPasswordReset = useCallback(
+    async (emailInput: string) => {
+      await sendPasswordResetEmail(auth, emailInput.trim());
+      notify('Password reset email sent', 'success', `Check ${emailInput.trim()} for reset instructions.`);
+    },
+    [notify]
+  );
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) throw new Error('No active session.');
+    await sendEmailVerification(auth.currentUser);
+    notify('Verification email resent', 'success', `Sent to ${auth.currentUser.email}`);
+  }, [notify]);
+
+  const reloadUser = useCallback(async () => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthVersion((v) => v + 1);
+    return Boolean(auth.currentUser.emailVerified);
+  }, []);
+
   const logout = useCallback(async () => {
     await signOut(auth);
-    setOrganization(null);
-    setIsDemoMode(false);
+    clearWorkspaceState();
     notify('Signed out', 'info');
-  }, [notify]);
+  }, [clearWorkspaceState, notify]);
 
   const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -426,9 +533,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       businessDescription: string;
       welcomeMessage: string;
     }) => {
+      if (!user || !user.emailVerified) {
+        throw new Error('Verified sign-in is required to create an organization.');
+      }
+
       const nowIso = new Date().toISOString();
       const trialEndIso = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
-      const ownerUid = user?.uid || 'demo-owner-1';
+      const ownerUid = user.uid;
       const orgId = `org-${Date.now()}`;
 
       const newOrg: Organization = {
@@ -458,8 +569,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         orgId,
         orgOwnerId: ownerUid,
         uid: ownerUid,
-        email: user?.email || payload.email,
-        name: user?.displayName || payload.businessName,
+        email: user.email || payload.email,
+        name: user.displayName || payload.businessName,
         role: 'owner',
         status: 'active',
         createdAt: nowIso,
@@ -485,67 +596,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updatedAt: nowIso,
       };
 
-      if (user && !isDemoMode) {
-        try {
-          await setDoc(doc(db, 'organizations', orgId), newOrg);
-          await setDoc(doc(db, 'organizations', orgId, 'members', ownerUid), ownerMember);
-          await setDoc(doc(db, 'organizations', orgId, 'assistants', firstAssistant.id), firstAssistant);
-        } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, `organizations/${orgId}`);
-        }
-      } else {
-        setIsDemoMode(true);
+      try {
+        await setDoc(doc(db, 'organizations', orgId), newOrg);
+        await setDoc(doc(db, 'organizations', orgId, 'members', ownerUid), ownerMember);
+        await setDoc(doc(db, 'organizations', orgId, 'assistants', firstAssistant.id), firstAssistant);
         setOrganization(newOrg);
-        setAllOrganizations((prev) => [newOrg, ...prev]);
-        setMembers([ownerMember]);
-        setAssistants([firstAssistant]);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `organizations/${orgId}`);
       }
 
       notify('Workspace created & 5-day free trial started', 'success');
       return newOrg;
     },
-    [user, isDemoMode, notify]
+    [user, notify]
   );
 
   const updateOrganization = useCallback(
     async (patch: Partial<Organization>) => {
-      if (!organization) return;
-      const updated = { ...organization, ...patch, updatedAt: new Date().toISOString() };
-      if (user && !isDemoMode) {
-        try {
-          await updateDoc(doc(db, 'organizations', organization.id), { ...patch, updatedAt: updated.updatedAt });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `organizations/${organization.id}`);
-        }
-      } else {
-        setOrganization(updated);
+      if (!organization || !user) return;
+      const updatedAt = new Date().toISOString();
+      try {
+        await updateDoc(doc(db, 'organizations', organization.id), { ...patch, updatedAt });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `organizations/${organization.id}`);
       }
       notify('Organization settings saved', 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const toggleOrgSuspension = useCallback(
     async (orgId: string, suspended: boolean) => {
-      setAllOrganizations((prev) => prev.map((o) => (o.id === orgId ? { ...o, suspended } : o)));
-      if (organization?.id === orgId) {
-        setOrganization((prev) => (prev ? { ...prev, suspended } : prev));
+      if (!user) return;
+      try {
+        await updateDoc(doc(db, 'organizations', orgId), { suspended, updatedAt: new Date().toISOString() });
+        notify(suspended ? 'Organization suspended' : 'Organization activated', 'info');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `organizations/${orgId}`);
       }
-      if (user && !isDemoMode) {
-        try {
-          await updateDoc(doc(db, 'organizations', orgId), { suspended, updatedAt: new Date().toISOString() });
-        } catch {
-          // Admin Firestore rules guard this
-        }
-      }
-      notify(suspended ? 'Organization suspended' : 'Organization activated', 'info');
     },
-    [organization, user, isDemoMode, notify]
+    [user, notify]
   );
 
   const inviteMember = useCallback(
     async (input: { name: string; email: string; role: OrgRole }) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const check = checkPlanLimit(organization.planId, 'teamSeats', members.length);
       if (!check.allowed) {
         notify(`Team seat limit (${check.limit}) reached`, 'error', 'Upgrade your plan to add more seats.');
@@ -563,38 +658,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         status: 'invited',
         createdAt: new Date().toISOString(),
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'members', id), member);
-      } else {
-        setMembers((prev) => [...prev, member]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'members', id), member);
       notify(`Invitation sent to ${input.email}`, 'success');
     },
-    [organization, members.length, user, isDemoMode, notify]
+    [organization, members.length, user, notify]
   );
 
   const updateMemberRole = useCallback(
     async (memberId: string, role: OrgRole) => {
-      if (!organization) return;
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'members', memberId), { role });
-      } else {
-        setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role } : m)));
-      }
+      if (!organization || !user) return;
+      await updateDoc(doc(db, 'organizations', organization.id, 'members', memberId), { role });
       notify('Member role updated', 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const addLead = useCallback(
     async (input: Omit<Lead, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const limitCheck = checkPlanLimit(organization.planId, 'leadsCount', leads.length);
       if (!limitCheck.allowed) {
         notify(`Lead limit (${limitCheck.limit}) reached`, 'error', 'Upgrade plan to store more leads.');
         return;
       }
-      const id = `lead-${Date.now()}`;
+      const id = `lead-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const nowIso = new Date().toISOString();
       const lead: Lead = {
         ...input,
@@ -605,64 +692,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        try {
-          await setDoc(doc(db, 'organizations', organization.id, 'leads', id), lead);
-        } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, `organizations/${organization.id}/leads/${id}`);
-        }
-      } else {
-        setLeads((prev) => [lead, ...prev]);
-        setUsage((u) => ({ ...u, leadsCount: u.leadsCount + 1 }));
+      try {
+        await setDoc(doc(db, 'organizations', organization.id, 'leads', id), lead);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `organizations/${organization.id}/leads/${id}`);
       }
       notify(`Lead "${lead.name}" added`, 'success');
     },
-    [organization, leads.length, user, isDemoMode, notify]
+    [organization, leads.length, user, notify]
   );
 
   const updateLeadStatus = useCallback(
     async (leadId: string, status: LeadStatus) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
-      if (user && !isDemoMode) {
-        try {
-          await updateDoc(doc(db, 'organizations', organization.id, 'leads', leadId), { status, updatedAt: nowIso });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `organizations/${organization.id}/leads/${leadId}`);
-        }
-      } else {
-        setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, status, updatedAt: nowIso } : l)));
+      try {
+        await updateDoc(doc(db, 'organizations', organization.id, 'leads', leadId), { status, updatedAt: nowIso });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `organizations/${organization.id}/leads/${leadId}`);
       }
       notify(`Lead moved to ${status}`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const updateLead = useCallback(
     async (leadId: string, patch: Partial<Lead>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'leads', leadId), { ...patch, updatedAt: nowIso });
-      } else {
-        setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, ...patch, updatedAt: nowIso } : l)));
-      }
+      await updateDoc(doc(db, 'organizations', organization.id, 'leads', leadId), { ...patch, updatedAt: nowIso });
       notify('Lead updated', 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const deleteLead = useCallback(
     async (leadId: string) => {
-      if (!organization) return;
-      if (user && !isDemoMode) {
-        await deleteDoc(doc(db, 'organizations', organization.id, 'leads', leadId));
-      } else {
-        setLeads((prev) => prev.filter((l) => l.id !== leadId));
-      }
+      if (!organization || !user) return;
+      await deleteDoc(doc(db, 'organizations', organization.id, 'leads', leadId));
       notify('Lead deleted', 'info');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const importLeadsBulk = useCallback(
@@ -680,7 +750,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addDeal = useCallback(
     async (input: Omit<Deal, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const id = `deal-${Date.now()}`;
       const nowIso = new Date().toISOString();
       const deal: Deal = {
@@ -692,33 +762,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'deals', id), deal);
-      } else {
-        setDeals((prev) => [deal, ...prev]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'deals', id), deal);
       notify(`Deal "${deal.name}" created`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const updateDealStage = useCallback(
     async (dealId: string, stage: DealStage) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'deals', dealId), { stage, updatedAt: nowIso });
-      } else {
-        setDeals((prev) => prev.map((d) => (d.id === dealId ? { ...d, stage, updatedAt: nowIso } : d)));
-      }
+      await updateDoc(doc(db, 'organizations', organization.id, 'deals', dealId), { stage, updatedAt: nowIso });
       notify(`Deal stage set to ${stage}`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const addAppointment = useCallback(
     async (input: Omit<Appointment, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       if (hasAppointmentConflict(appointments, input.date, input.timeSlot)) {
         notify('Time slot already booked', 'error', `${input.date} at ${input.timeSlot} conflicts with an existing appointment.`);
         throw new Error('Double booking prevented');
@@ -734,33 +796,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'appointments', id), appt);
-      } else {
-        setAppointments((prev) => [appt, ...prev]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'appointments', id), appt);
       notify(`Appointment booked for ${appt.customerName}`, 'success');
     },
-    [organization, appointments, user, isDemoMode, notify]
+    [organization, appointments, user, notify]
   );
 
   const updateAppointmentStatus = useCallback(
     async (id: string, status: AppointmentStatus) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'appointments', id), { status, updatedAt: nowIso });
-      } else {
-        setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status, updatedAt: nowIso } : a)));
-      }
+      await updateDoc(doc(db, 'organizations', organization.id, 'appointments', id), { status, updatedAt: nowIso });
       notify(`Appointment marked ${status}`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const saveAssistant = useCallback(
     async (assistant: Omit<AIAssistant, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
       const full: AIAssistant = {
         ...assistant,
@@ -770,62 +824,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'assistants', full.id), full, { merge: true });
-      } else {
-        setAssistants((prev) => {
-          const exists = prev.some((a) => a.id === full.id);
-          return exists ? prev.map((a) => (a.id === full.id ? full : a)) : [full, ...prev];
-        });
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'assistants', full.id), full, { merge: true });
       notify(`Assistant "${full.name}" saved`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const appendConversationMessage = useCallback(
     async (conversationId: string, sender: 'customer' | 'ai' | 'agent', text: string) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
       const msg = { id: `msg-${Date.now()}`, sender, text, createdAt: nowIso };
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conversationId
-            ? { ...c, lastMessage: text, updatedAt: nowIso, messages: [...c.messages, msg] }
-            : c
-        )
-      );
-      if (user && !isDemoMode) {
-        const current = conversations.find((c) => c.id === conversationId);
-        if (current) {
-          await updateDoc(doc(db, 'organizations', organization.id, 'conversations', conversationId), {
-            lastMessage: text,
-            updatedAt: nowIso,
-            messages: [...current.messages, msg],
-          });
+      const current = conversations.find((c) => c.id === conversationId);
+      if (current) {
+        await updateDoc(doc(db, 'organizations', organization.id, 'conversations', conversationId), {
+          lastMessage: text,
+          updatedAt: nowIso,
+          messages: [...current.messages, msg],
+        });
+        if (sender !== 'customer') {
+          setMessagesSentCount((c) => c + 1);
         }
       }
     },
-    [organization, conversations, user, isDemoMode]
+    [organization, conversations, user]
   );
 
   const updateConversationStatus = useCallback(
     async (conversationId: string, status: 'ai' | 'human' | 'resolved') => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'conversations', conversationId), { status, updatedAt: nowIso });
-      } else {
-        setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, status, updatedAt: nowIso } : c)));
-      }
+      await updateDoc(doc(db, 'organizations', organization.id, 'conversations', conversationId), { status, updatedAt: nowIso });
       notify(`Conversation status changed to ${status}`, 'info');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const saveWorkflow = useCallback(
     async (wf: Omit<Workflow, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
       const full: Workflow = {
         ...wf,
@@ -835,48 +872,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'workflows', full.id), full, { merge: true });
-      } else {
-        setWorkflows((prev) => {
-          const exists = prev.some((w) => w.id === full.id);
-          return exists ? prev.map((w) => (w.id === full.id ? full : w)) : [full, ...prev];
-        });
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'workflows', full.id), full, { merge: true });
       notify(`Workflow "${full.name}" saved`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const toggleWorkflowActive = useCallback(
     async (workflowId: string, active: boolean) => {
-      if (!organization) return;
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'workflows', workflowId), { active, updatedAt: new Date().toISOString() });
-      } else {
-        setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? { ...w, active } : w)));
-      }
+      if (!organization || !user) return;
+      await updateDoc(doc(db, 'organizations', organization.id, 'workflows', workflowId), {
+        active,
+        updatedAt: new Date().toISOString(),
+      });
       notify(active ? 'Workflow activated' : 'Workflow paused', 'info');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const deleteWorkflow = useCallback(
     async (workflowId: string) => {
-      if (!organization) return;
-      if (user && !isDemoMode) {
-        await deleteDoc(doc(db, 'organizations', organization.id, 'workflows', workflowId));
-      } else {
-        setWorkflows((prev) => prev.filter((w) => w.id !== workflowId));
-      }
+      if (!organization || !user) return;
+      await deleteDoc(doc(db, 'organizations', organization.id, 'workflows', workflowId));
       notify('Workflow deleted', 'info');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const runWorkflowTest = useCallback(
     async (workflow: Workflow, payload: { leadName?: string; leadEmail?: string; leadPhone?: string; leadSource?: string }) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const headers = await getAuthHeaders();
       const res = await fetch('/api/workflows/execute', {
         method: 'POST',
@@ -907,7 +932,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         memberUids: organization.memberUids,
         workflowId: workflow.id,
         workflowName: workflow.name,
-        triggerEvent: `Manual test: ${payload.leadName || 'Sample Lead'}`,
+        triggerEvent: payload.leadName ? `Manual test: ${payload.leadName}` : 'Manual execution test',
         status: data.status,
         stepsLog: data.stepsLog,
         createdAt: data.executedAt,
@@ -928,30 +953,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           relatedLeadName: payload.leadName || 'Workflow Trigger',
           createdAt: data.executedAt,
         };
-        if (user && !isDemoMode) {
-          await setDoc(doc(db, 'organizations', organization.id, 'tasks', taskId), createdTask);
-        } else {
-          setTasks((prev) => [createdTask, ...prev]);
-        }
+        await setDoc(doc(db, 'organizations', organization.id, 'tasks', taskId), createdTask);
       }
 
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'workflowExecutions', execId), execRecord);
-      } else {
-        setWorkflowExecutions((prev) => [execRecord, ...prev]);
-        setWorkflows((prev) =>
-          prev.map((w) => (w.id === workflow.id ? { ...w, executionCount: w.executionCount + 1, lastExecutedAt: data.executedAt } : w))
-        );
-        setUsage((u) => ({ ...u, workflowRuns: u.workflowRuns + 1 }));
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'workflowExecutions', execId), execRecord);
       notify(`Workflow "${workflow.name}" executed`, 'success', `${data.stepsLog.length} steps processed.`);
     },
-    [organization, usage.workflowRuns, getAuthHeaders, user, isDemoMode, notify]
+    [organization, usage.workflowRuns, getAuthHeaders, user, notify]
   );
 
   const addEmailLog = useCallback(
     async (log: Omit<EmailLog, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const id = `em-${Date.now()}`;
       const record: EmailLog = {
         ...log,
@@ -961,18 +974,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         memberUids: organization.memberUids,
         createdAt: new Date().toISOString(),
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'emailLogs', id), record);
-      } else {
-        setEmailLogs((prev) => [record, ...prev]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'emailLogs', id), record);
     },
-    [organization, user, isDemoMode]
+    [organization, user]
   );
 
   const addWhatsAppTemplate = useCallback(
     async (tpl: Omit<WhatsAppTemplate, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const id = `wat-${Date.now()}`;
       const record: WhatsAppTemplate = {
         ...tpl,
@@ -982,14 +991,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         memberUids: organization.memberUids,
         createdAt: new Date().toISOString(),
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'whatsappTemplates', id), record);
-      } else {
-        setWhatsappTemplates((prev) => [record, ...prev]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'whatsappTemplates', id), record);
       notify(`Template "${tpl.name}" submitted`, 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const testIntegrationConnection = useCallback(
@@ -1024,7 +1029,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addTask = useCallback(
     async (task: Omit<TaskItem, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt'>) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const id = `task-${Date.now()}`;
       const record: TaskItem = {
         ...task,
@@ -1034,26 +1039,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         memberUids: organization.memberUids,
         createdAt: new Date().toISOString(),
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'organizations', organization.id, 'tasks', id), record);
-      } else {
-        setTasks((prev) => [record, ...prev]);
-      }
+      await setDoc(doc(db, 'organizations', organization.id, 'tasks', id), record);
       notify('Task added', 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const toggleTaskCompleted = useCallback(
     async (taskId: string, completed: boolean) => {
-      if (!organization) return;
-      if (user && !isDemoMode) {
-        await updateDoc(doc(db, 'organizations', organization.id, 'tasks', taskId), { completed });
-      } else {
-        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, completed } : t)));
-      }
+      if (!organization || !user) return;
+      await updateDoc(doc(db, 'organizations', organization.id, 'tasks', taskId), { completed });
     },
-    [organization, user, isDemoMode]
+    [organization, user]
   );
 
   const changePlan = useCallback(
@@ -1066,20 +1063,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const incrementAiUsage = useCallback(() => {
-    setUsage((u) => ({ ...u, aiRequests: u.aiRequests + 1 }));
+    setAiRequestsCount((c) => c + 1);
   }, []);
 
   const createSupportTicket = useCallback(
     async (input: { subject: string; message: string; priority: 'low' | 'medium' | 'high' }) => {
-      if (!organization) return;
+      if (!organization || !user) return;
       const nowIso = new Date().toISOString();
       const id = `tkt-${Date.now()}`;
       const ticket: SupportTicket = {
         id,
         orgId: organization.id,
         orgName: organization.name,
-        userId: user?.uid || 'demo-owner-1',
-        userEmail: user?.email || organization.email,
+        userId: user.uid,
+        userEmail: user.email || organization.email,
         subject: input.subject,
         message: input.message,
         priority: input.priority,
@@ -1087,34 +1084,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      if (user && !isDemoMode) {
-        await setDoc(doc(db, 'supportTickets', id), ticket);
-      } else {
-        setSupportTickets((prev) => [ticket, ...prev]);
-      }
+      await setDoc(doc(db, 'supportTickets', id), ticket);
       notify('Support ticket submitted', 'success');
     },
-    [organization, user, isDemoMode, notify]
+    [organization, user, notify]
   );
 
   const updateTicketStatus = useCallback(
     async (ticketId: string, status: 'open' | 'in_progress' | 'resolved') => {
+      if (!user) return;
       const nowIso = new Date().toISOString();
-      setSupportTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, status, updatedAt: nowIso } : t)));
-      if (user && !isDemoMode) {
-        try {
-          await updateDoc(doc(db, 'supportTickets', ticketId), { status, updatedAt: nowIso });
-        } catch {
-          // Admin guarded
-        }
+      try {
+        await updateDoc(doc(db, 'supportTickets', ticketId), { status, updatedAt: nowIso });
+        notify(`Ticket marked ${status}`, 'success');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `supportTickets/${ticketId}`);
       }
-      notify(`Ticket marked ${status}`, 'success');
     },
-    [user, isDemoMode, notify]
+    [user, notify]
   );
 
   const addAnnouncement = useCallback(
     async (input: { title: string; body: string }) => {
+      if (!user) return;
       const id = `ann-${Date.now()}`;
       const ann: PlatformAnnouncement = {
         id,
@@ -1123,17 +1115,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         active: true,
         createdAt: new Date().toISOString(),
       };
-      setAnnouncements((prev) => [ann, ...prev]);
-      if (user && !isDemoMode) {
-        try {
-          await setDoc(doc(db, 'announcements', id), ann);
-        } catch {
-          // Admin guarded
-        }
+      try {
+        await setDoc(doc(db, 'announcements', id), ann);
+        notify('Platform announcement published', 'success');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `announcements/${id}`);
       }
-      notify('Platform announcement published', 'success');
     },
-    [user, isDemoMode, notify]
+    [user, notify]
   );
 
   return (
@@ -1141,13 +1130,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         authReady,
-        isDemoMode,
         isSuperAdmin,
         darkMode,
         toggleDarkMode,
-        enterDemoMode,
-        exitDemoMode,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        reloadUser,
         logout,
         getAuthHeaders,
         organization,

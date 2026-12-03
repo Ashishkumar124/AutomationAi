@@ -201,9 +201,12 @@ export async function dispatchEmailViaResend(params: {
 
 export function verifyRazorpaySignature(rawBody: string, signature: string): boolean {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
-  if (!secret || !signature) return false;
+  if (!secret || typeof signature !== 'string' || !signature.trim()) return false;
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const sigBuf = Buffer.from(signature.trim(), 'utf8');
+  if (expectedBuf.length !== sigBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, sigBuf);
 }
 
 export function verifyRazorpayPaymentSignature(params: {
@@ -212,10 +215,15 @@ export function verifyRazorpayPaymentSignature(params: {
   signature: string;
 }): boolean {
   const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
-  if (!secret) return false;
+  if (!secret || !params.orderId || !params.paymentId || typeof params.signature !== 'string' || !params.signature.trim()) {
+    return false;
+  }
   const expected = crypto
     .createHmac('sha256', secret)
     .update(`${params.orderId}|${params.paymentId}`)
     .digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(params.signature));
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const sigBuf = Buffer.from(params.signature.trim(), 'utf8');
+  if (expectedBuf.length !== sigBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, sigBuf);
 }

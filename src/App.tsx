@@ -53,21 +53,25 @@ function HomeOrAutostart() {
 }
 
 function ProtectedWorkspace() {
-  const { authReady, user, isDemoMode, organization } = useApp();
+  const { authReady, user, organization } = useApp();
 
-  if (!authReady && !isDemoMode) {
+  if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+      <div className="min-h-screen bg-luxury-canvas flex items-center justify-center">
         <p className="text-sm text-slate-500">Loading workspace...</p>
       </div>
     );
   }
 
-  if (!user && !isDemoMode) {
+  if (!user) {
     return <Navigate to="/auth" replace />;
   }
 
-  if (user && !isDemoMode && !organization) {
+  if (!user.emailVerified) {
+    return <Navigate to="/auth?verify=1" replace />;
+  }
+
+  if (!organization) {
     return <Navigate to="/onboarding" replace />;
   }
 
@@ -162,7 +166,7 @@ export default function App() {
                     title="Cookie Policy"
                     subtitle="Essential session and preference cookies only."
                     paragraphs={[
-                      'AutomateAI uses strictly necessary browser storage for authentication session tokens, workspace theme preferences (light/dark mode), and interactive demo state.',
+                      'AutomateAI uses strictly necessary browser storage for authentication session tokens and workspace theme preferences (light/dark mode).',
                       'We do not run third-party advertising trackers inside your business dashboard.',
                     ]}
                   />

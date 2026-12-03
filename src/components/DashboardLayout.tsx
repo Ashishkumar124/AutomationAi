@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { getTrialDaysRemaining } from '../lib/plans';
+import { BrandMark } from './BrandMark';
 
 interface NavGroup {
   label: string;
@@ -93,12 +94,10 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const {
     organization,
-    isDemoMode,
     isSuperAdmin,
     darkMode,
     toggleDarkMode,
     logout,
-    exitDemoMode,
     user,
   } = useApp();
 
@@ -109,34 +108,30 @@ export function DashboardLayout() {
     (pathname === '/admin' ? 'Super Admin' : 'Dashboard');
 
   const handleSignOut = async () => {
-    if (isDemoMode && !user) {
-      exitDemoMode();
-      navigate('/');
-      return;
-    }
     await logout();
     navigate('/');
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen bg-luxury-canvas text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-150 shrink-0 ${
+        className={`hidden lg:flex flex-col border-r border-slate-200/85 dark:border-slate-800 bg-white dark:bg-[#070C1B] transition-all duration-150 shrink-0 ${
           collapsed ? 'w-16' : 'w-64'
         }`}
       >
-        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="h-16 px-4 border-b border-slate-200/85 dark:border-slate-800 flex items-center justify-between">
           {!collapsed && (
-            <Link to="/" className="font-display text-base font-bold tracking-tight truncate">
-              AutomateAI
+            <Link to="/" className="inline-flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-slate-950 dark:text-white truncate">
+              <BrandMark className="w-6 h-6 shrink-0" />
+              <span className="truncate">AutomateAI</span>
             </Link>
           )}
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -146,7 +141,7 @@ export function DashboardLayout() {
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               {!collapsed && (
-                <p className="px-2.5 mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                <p className="px-2.5 mb-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
                   {group.label}
                 </p>
               )}
@@ -161,11 +156,11 @@ export function DashboardLayout() {
                       title={item.label}
                       className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                         active
-                          ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+                          ? 'sidebar-active-gradient text-blue-700 dark:text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white border border-transparent'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600 dark:text-sky-300' : 'text-slate-400'}`} />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                     </Link>
                   );
@@ -177,33 +172,33 @@ export function DashboardLayout() {
           {isSuperAdmin && (
             <div>
               {!collapsed && (
-                <p className="px-2.5 mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                <p className="px-2.5 mb-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
                   Platform Control
                 </p>
               )}
               <Link
                 to="/admin"
-                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap ${
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                   pathname === '/admin'
-                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'sidebar-active-gradient text-blue-700 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white border border-transparent'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <ShieldCheck className={`w-4 h-4 shrink-0 ${pathname === '/admin' ? 'text-blue-600 dark:text-sky-300' : 'text-slate-400'}`} />
                 {!collapsed && <span>Super Admin</span>}
               </Link>
             </div>
           )}
         </nav>
 
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+        <div className="p-3 border-t border-slate-200/85 dark:border-slate-800">
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <LogOut className="w-4 h-4 shrink-0" />
-            {!collapsed && <span>{isDemoMode && !user ? 'Exit Demo' : 'Sign Out'}</span>}
+            {!collapsed && <span>Sign Out</span>}
           </button>
         </div>
       </aside>
@@ -211,14 +206,17 @@ export function DashboardLayout() {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full flex flex-col">
+          <div className="w-68 bg-white dark:bg-[#070C1B] border-r border-slate-200 dark:border-slate-800 h-full flex flex-col">
             <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="font-display text-base font-bold">AutomateAI</span>
+              <span className="inline-flex items-center gap-2 font-display text-base font-bold text-slate-950 dark:text-white">
+                <BrandMark className="w-6 h-6" />
+                <span>AutomateAI</span>
+              </span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close sidebar"
-                className="p-1.5 rounded-lg"
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -230,14 +228,15 @@ export function DashboardLayout() {
                   <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const Icon = item.icon;
+                      const active = pathname === item.to;
                       return (
                         <Link
                           key={item.to}
                           to={item.to}
                           onClick={() => setMobileOpen(false)}
                           className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium ${
-                            pathname === item.to
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                            active
+                              ? 'sidebar-active-gradient text-blue-700 dark:text-white'
                               : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -261,51 +260,51 @@ export function DashboardLayout() {
               )}
             </nav>
           </div>
-          <div className="flex-1 bg-black/40" onClick={() => setMobileOpen(false)} />
+          <div className="flex-1 bg-slate-900/40 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 flex items-center justify-between gap-4 shrink-0">
+        <header className="h-16 bg-[#FAF9F6]/90 dark:bg-[#080E1F]/90 backdrop-blur-md border-b border-slate-200/85 dark:border-slate-800 px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm truncate">
-              <span className="text-slate-500 hidden sm:inline truncate">
+              <span className="text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                 {organization?.name || 'Workspace'}
               </span>
-              <span className="text-slate-400 hidden sm:inline">/</span>
-              <h1 className="font-display font-semibold text-slate-900 dark:text-white truncate">
+              <span className="text-slate-400 dark:text-slate-600 hidden sm:inline">/</span>
+              <h1 className="font-display font-semibold text-slate-950 dark:text-white truncate">
                 {currentTitle}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {isDemoMode && (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300 hidden sm:inline whitespace-nowrap">
-                Demo Mode · {trialDays}d Trial Preview
+            {organization?.subscriptionStatus === 'trialing' && (
+              <span className="text-xs font-medium text-blue-700 dark:text-sky-300 hidden sm:inline whitespace-nowrap">
+                5-Day Free Trial · {trialDays}d left
               </span>
             )}
             <button
               type="button"
               onClick={toggleDarkMode}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             {!user && (
               <Link
                 to="/auth?mode=signup"
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg whitespace-nowrap"
+                className="px-3.5 py-2 text-xs font-semibold btn-gradient-primary rounded-lg whitespace-nowrap"
               >
                 Create Account
               </Link>
@@ -314,12 +313,12 @@ export function DashboardLayout() {
         </header>
 
         <main className="flex-1 p-6 overflow-y-auto">
-          {organization?.suspended ? (
-            <div className="max-w-lg mx-auto mt-12 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl p-6 text-center">
-              <h2 className="text-lg font-semibold text-rose-700 dark:text-rose-400">
+          {organization?.suspended && pathname !== '/admin' ? (
+            <div className="max-w-lg mx-auto mt-12 surface-luxury border-rose-500/40 rounded-2xl p-6 text-center">
+              <h2 className="text-lg font-semibold text-rose-600 dark:text-rose-400">
                 Organization Suspended
               </h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                 This organization is currently suspended. Contact platform support to reactivate access.
               </p>
             </div>
