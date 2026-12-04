@@ -171,7 +171,7 @@ interface AppContextValue {
   addWhatsAppTemplate: (tpl: Omit<WhatsAppTemplate, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt'>) => Promise<void>;
 
   integrations: IntegrationConfig[];
-  testIntegrationConnection: (provider: IntegrationProvider) => Promise<void>;
+  testIntegrationConnection: (provider: IntegrationProvider, options?: { silent?: boolean }) => Promise<void>;
 
   tasks: TaskItem[];
   addTask: (task: Omit<TaskItem, 'id' | 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt'>) => Promise<void>;
@@ -814,20 +814,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveAssistant = useCallback(
     async (assistant: Omit<AIAssistant, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization || !user) return;
+      if (!organization || !user) {
+        notify('Workspace not ready', 'error', 'Please sign in and finish workspace setup before saving.');
+        throw new Error('Workspace not ready');
+      }
       const nowIso = new Date().toISOString();
-      const full: AIAssistant = {
-        ...assistant,
-        orgId: organization.id,
-        orgOwnerId: organization.ownerId,
-        memberUids: organization.memberUids,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      await setDoc(doc(db, 'organizations', organization.id, 'assistants', full.id), full, { merge: true });
-      notify(`Assistant "${full.name}" saved`, 'success');
+      const existing = assistants.find((a) => a.id === assistant.id);
+      const cleanFields = Object.fromEntries(
+        Object.entries(assistant).filter(([, value]) => value !== undefined)
+      ) as Omit<AIAssistant, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>;
+
+      try {
+        if (existing) {
+          await updateDoc(doc(db, 'organizations', organization.id, 'assistants', existing.id), {
+            ...cleanFields,
+            orgId: existing.orgId,
+            orgOwnerId: existing.orgOwnerId,
+            memberUids: existing.memberUids,
+            createdAt: existing.createdAt,
+            updatedAt: nowIso,
+          });
+        } else {
+          const full: AIAssistant = {
+            ...cleanFields,
+            orgId: organization.id,
+            orgOwnerId: organization.ownerId,
+            memberUids: organization.memberUids,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          await setDoc(doc(db, 'organizations', organization.id, 'assistants', full.id), full);
+        }
+        notify(`Assistant "${cleanFields.name}" saved`, 'success');
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unable to save assistant configuration.';
+        notify('Could not save assistant', 'error', msg);
+        throw error;
+      }
     },
-    [organization, user, notify]
+    [organization, user, assistants, notify]
   );
 
   const appendConversationMessage = useCallback(
@@ -862,20 +887,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveWorkflow = useCallback(
     async (wf: Omit<Workflow, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>) => {
-      if (!organization || !user) return;
+      if (!organization || !user) {
+        notify('Workspace not ready', 'error', 'Please sign in and finish workspace setup before saving.');
+        throw new Error('Workspace not ready');
+      }
       const nowIso = new Date().toISOString();
-      const full: Workflow = {
-        ...wf,
-        orgId: organization.id,
-        orgOwnerId: organization.ownerId,
-        memberUids: organization.memberUids,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      await setDoc(doc(db, 'organizations', organization.id, 'workflows', full.id), full, { merge: true });
-      notify(`Workflow "${full.name}" saved`, 'success');
+      const existing = workflows.find((w) => w.id === wf.id);
+      const cleanFields = Object.fromEntries(
+        Object.entries(wf).filter(([, value]) => value !== undefined)
+      ) as Omit<Workflow, 'orgId' | 'orgOwnerId' | 'memberUids' | 'createdAt' | 'updatedAt'>;
+
+      try {
+        if (existing) {
+          await updateDoc(doc(db, 'organizations', organization.id, 'workflows', existing.id), {
+            ...cleanFields,
+            orgId: existing.orgId,
+            orgOwnerId: existing.orgOwnerId,
+            memberUids: existing.memberUids,
+            createdAt: existing.createdAt,
+            updatedAt: nowIso,
+          });
+        } else {
+          const full: Workflow = {
+            ...cleanFields,
+            orgId: organization.id,
+            orgOwnerId: organization.ownerId,
+            memberUids: organization.memberUids,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          await setDoc(doc(db, 'organizations', organization.id, 'workflows', full.id), full);
+        }
+        notify(`Workflow "${cleanFields.name}" saved`, 'success');
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unable to save workflow.';
+        notify('Could not save workflow', 'error', msg);
+        throw error;
+      }
     },
-    [organization, user, notify]
+    [organization, user, workflows, notify]
   );
 
   const toggleWorkflowActive = useCallback(
@@ -998,7 +1048,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const testIntegrationConnection = useCallback(
-    async (provider: IntegrationProvider) => {
+    async (provider: IntegrationProvider, options?: { silent?: boolean }) => {
       const headers = await getAuthHeaders();
       const res = await fetch('/api/integrations/test', {
         method: 'POST',
@@ -1018,11 +1068,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : item
         )
       );
-      notify(
-        data.connected ? `${provider} connected` : `${provider} credentials needed`,
-        data.connected ? 'success' : 'info',
-        data.message
-      );
+      if (!options?.silent) {
+        notify(
+          data.connected ? `${provider} connected` : `${provider} credentials needed`,
+          data.connected ? 'success' : 'info',
+          data.message
+        );
+      }
     },
     [getAuthHeaders, notify]
   );

@@ -155,6 +155,7 @@ export interface AIAssistant {
   language: string;
   businessDescription: string;
   knowledgeText: string;
+  websiteUrl?: string;
   faqs: { q: string; a: string }[];
   welcomeMessage: string;
   fallbackMessage: string;

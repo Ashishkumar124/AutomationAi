@@ -220,7 +220,10 @@ export function AssistantsPage() {
   const [welcomeMessage, setWelcomeMessage] = useState(initial?.welcomeMessage || 'Hello! How can I help you today?');
   const [fallbackMessage, setFallbackMessage] = useState(initial?.fallbackMessage || 'Let me connect you with a human team member.');
   const [handoffEnabled, setHandoffEnabled] = useState(initial?.handoffEnabled ?? true);
-  const [websiteUrl, setWebsiteUrl] = useState(organization?.website || '');
+  const [websiteUrl, setWebsiteUrl] = useState(initial?.websiteUrl || organization?.website || '');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saveSuccess, setSaveSuccess] = useState('');
 
   useEffect(() => {
     if (!hydratedAssistantId && initial) {
@@ -232,11 +235,13 @@ export function AssistantsPage() {
       setLanguage(initial.language);
       setBusinessDescription(initial.businessDescription);
       setKnowledgeText(initial.knowledgeText);
+      setWebsiteUrl(initial.websiteUrl || organization?.website || '');
       setWelcomeMessage(initial.welcomeMessage);
       setFallbackMessage(initial.fallbackMessage);
       setHandoffEnabled(initial.handoffEnabled);
+      setPreviewMessages([{ sender: 'ai', text: initial.welcomeMessage || 'Hello! Ask me anything about our services or pricing.' }]);
     }
-  }, [initial, hydratedAssistantId]);
+  }, [initial, hydratedAssistantId, organization?.website]);
 
   useEffect(() => {
     if (!websiteUrl && organization?.website) {
@@ -256,20 +261,36 @@ export function AssistantsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await saveAssistant({
-      id,
-      name,
-      personality,
-      tone,
-      language,
-      businessDescription,
-      knowledgeText,
-      faqs: initial?.faqs || [],
-      welcomeMessage,
-      fallbackMessage,
-      handoffEnabled,
-      active: true,
-    });
+    if (!name.trim()) {
+      setSaveError('Assistant name is required.');
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    setSaveSuccess('');
+    try {
+      await saveAssistant({
+        id,
+        name: name.trim(),
+        personality: personality.trim() || 'Helpful',
+        tone,
+        language: language.trim() || 'English',
+        businessDescription: businessDescription.trim(),
+        knowledgeText: knowledgeText.trim(),
+        websiteUrl: websiteUrl.trim(),
+        faqs: initial?.faqs || [],
+        welcomeMessage: welcomeMessage.trim() || 'Hello! How can I help you today?',
+        fallbackMessage: fallbackMessage.trim() || 'Let me connect you with a human team member.',
+        handoffEnabled,
+        active: true,
+      });
+      setSaveSuccess(`Configuration saved for "${name.trim()}".`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save assistant configuration.';
+      setSaveError(msg);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleKnowledgeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -300,7 +321,7 @@ export function AssistantsPage() {
           personality,
           tone,
           language,
-          businessDescription: businessDescription || organization?.name || 'Business workspace',
+          businessDescription: [businessDescription || organization?.name || 'Business workspace', websiteUrl ? `Website: ${websiteUrl}` : ''].filter(Boolean).join('\n'),
           knowledgeText,
           fallbackMessage,
           history: nextHistory,
@@ -335,9 +356,12 @@ export function AssistantsPage() {
     setLanguage(ast.language);
     setBusinessDescription(ast.businessDescription);
     setKnowledgeText(ast.knowledgeText);
+    setWebsiteUrl(ast.websiteUrl || organization?.website || '');
     setWelcomeMessage(ast.welcomeMessage);
     setFallbackMessage(ast.fallbackMessage);
     setHandoffEnabled(ast.handoffEnabled);
+    setSaveError('');
+    setSaveSuccess('');
     setPreviewMessages([{ sender: 'ai', text: ast.welcomeMessage }]);
   };
 
@@ -357,6 +381,8 @@ export function AssistantsPage() {
             setId(newId);
             setName('New Support Assistant');
             setKnowledgeText('');
+            setSaveError('');
+            setSaveSuccess('');
           }}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold btn-gradient-primary rounded-xl"
         >
@@ -439,9 +465,30 @@ export function AssistantsPage() {
             <span>Enable automatic human agent handoff when requested</span>
           </label>
 
+          {saveError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-200"
+            >
+              {saveError}
+            </div>
+          )}
+          {saveSuccess && (
+            <div
+              role="status"
+              className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-500/40 text-xs text-emerald-700 dark:text-emerald-200"
+            >
+              {saveSuccess}
+            </div>
+          )}
+
           <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-            <button type="submit" className="px-5 py-2.5 text-xs font-semibold btn-gradient-primary rounded-xl">
-              Save Assistant Configuration
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 text-xs font-semibold btn-gradient-primary rounded-xl disabled:opacity-60"
+            >
+              {saving ? 'Saving Configuration...' : 'Save Assistant Configuration'}
             </button>
             <button
               type="button"

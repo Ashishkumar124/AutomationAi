@@ -270,3 +270,20 @@ test('Unknown /api/* routes return JSON 404 rather than HTML fallback', async ()
   const data = (await res.json()) as { error: string };
   assert.equal(data.error, 'API route not found');
 });
+
+test('GET /robots.txt and GET /sitemap.xml return valid SEO responses', async () => {
+  const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsRes.status, 200);
+  assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/);
+  const robotsText = await robotsRes.text();
+  assert.match(robotsText, /Disallow: \/app/);
+  assert.match(robotsText, /Sitemap: https?:\/\/.*\/sitemap\.xml/);
+
+  const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(sitemapRes.status, 200);
+  assert.match(sitemapRes.headers.get('content-type') || '', /application\/xml/);
+  const xml = await sitemapRes.text();
+  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(xml, /<loc>https?:\/\/.*\/pricing<\/loc>/);
+});
+

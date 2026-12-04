@@ -312,7 +312,7 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-6 overflow-y-auto">
+        <main id="main-content" className="flex-1 p-6 overflow-y-auto">
           {organization?.suspended && pathname !== '/admin' ? (
             <div className="max-w-lg mx-auto mt-12 surface-luxury border-rose-500/40 rounded-2xl p-6 text-center">
               <h2 className="text-lg font-semibold text-rose-600 dark:text-rose-400">

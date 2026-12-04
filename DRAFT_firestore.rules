@@ -74,7 +74,8 @@ service cloud.firestore {
 
     function isValidOrganization(data) {
       return data.keys().hasAll(['ownerId', 'memberUids', 'name', 'planId', 'subscriptionStatus', 'suspended', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'memberUids', 'name', 'industry', 'website', 'email', 'phone', 'country', 'timezone', 'goals', 'planId', 'subscriptionStatus', 'trialEndsAt', 'suspended', 'onboardingCompleted', 'workingHours', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'memberUids', 'name', 'industry', 'website', 'email', 'phone', 'country', 'timezone', 'goals', 'planId', 'subscriptionStatus', 'trialEndsAt', 'suspended', 'onboardingCompleted', 'workingHours', 'createdAt', 'updatedAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         isValidMemberUids(data.memberUids) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -97,7 +98,8 @@ service cloud.firestore {
 
     function isValidMember(data, orgId) {
       return data.keys().hasAll(['orgId', 'orgOwnerId', 'uid', 'email', 'name', 'role', 'status', 'createdAt']) &&
-        data.keys().hasOnly(['orgId', 'orgOwnerId', 'uid', 'email', 'name', 'role', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'orgOwnerId', 'uid', 'email', 'name', 'role', 'status', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.orgId == orgId &&
         data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
@@ -110,7 +112,8 @@ service cloud.firestore {
 
     function isValidLead(data, orgId) {
       return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'name', 'email', 'source', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'name', 'email', 'phone', 'company', 'source', 'interestedService', 'status', 'assignedTo', 'notes', 'estimatedValue', 'lastContactAt', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'orgOwnerId', 'memberUids', 'name', 'email', 'phone', 'company', 'source', 'interestedService', 'status', 'assignedTo', 'notes', 'estimatedValue', 'lastContactAt', 'createdAt', 'updatedAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.orgId == orgId &&
         data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
         isValidMemberUids(data.memberUids) &&
@@ -131,7 +134,8 @@ service cloud.firestore {
 
     function isValidDeal(data, orgId) {
       return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'name', 'contactName', 'value', 'stage', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'name', 'contactName', 'value', 'expectedCloseDate', 'stage', 'assignedTo', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'orgOwnerId', 'memberUids', 'name', 'contactName', 'value', 'expectedCloseDate', 'stage', 'assignedTo', 'createdAt', 'updatedAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.orgId == orgId &&
         data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
         isValidMemberUids(data.memberUids) &&
@@ -147,7 +151,8 @@ service cloud.firestore {
 
     function isValidAppointment(data, orgId) {
       return data.keys().hasAll(['orgId', 'orgOwnerId', 'memberUids', 'customerName', 'customerEmail', 'serviceName', 'date', 'timeSlot', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['orgId', 'orgOwnerId', 'memberUids', 'customerName', 'customerEmail', 'customerPhone', 'serviceName', 'date', 'timeSlot', 'durationMinutes', 'timezone', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'orgOwnerId', 'memberUids', 'customerName', 'customerEmail', 'customerPhone', 'serviceName', 'date', 'timeSlot', 'durationMinutes', 'timezone', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.orgId == orgId &&
         data.orgOwnerId is string && data.orgOwnerId.size() <= 128 &&
         isValidMemberUids(data.memberUids) &&
@@ -176,7 +181,8 @@ service cloud.firestore {
 
     function isValidSupportTicket(data) {
       return data.keys().hasAll(['orgId', 'orgName', 'userId', 'userEmail', 'subject', 'message', 'priority', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['orgId', 'orgName', 'userId', 'userEmail', 'subject', 'message', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'orgName', 'userId', 'userEmail', 'subject', 'message', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128)) &&
         data.orgId is string && data.orgId.size() <= 128 &&
         data.orgName is string && data.orgName.size() <= 120 &&
         data.userId is string && data.userId.size() <= 128 &&

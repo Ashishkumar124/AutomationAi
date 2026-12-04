@@ -2,6 +2,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  formatGeminiApiError,
   generateBusinessEmail,
   generateExecutiveReport,
   generateSupportChatReply,
@@ -16,10 +17,14 @@ import {
   checkIntegrationCredentials,
   dispatchEmailViaResend,
   dispatchWhatsAppCloudMessage,
+  getCachedWhatsAppStatus,
+  normalizeSecretValue,
+  verifyLiveIntegrationCredentials,
   verifyRazorpayPaymentSignature,
   verifyRazorpaySignature,
 } from './integrationsService.ts';
 import { calculateBillingTotals, checkPlanLimit, PLANS } from '../src/lib/plans.ts';
+import { buildRobotsTxt, buildSitemapXml } from '../src/lib/seoConfig.ts';
 import { executeWorkflowNodes } from '../src/lib/workflowEngine.ts';
 import type { IntegrationProvider, PlanId } from '../src/types/saas.ts';
 
@@ -66,6 +71,21 @@ export function createApiApp(): express.Express {
   });
 
   app.use('/api', apiLimiter);
+
+  // SEO Technical Endpoints
+  app.get('/robots.txt', (req, res) => {
+    const origin = process.env.APP_URL?.trim() || `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(origin));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = process.env.APP_URL?.trim() || `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapXml(origin));
+  });
 
   // Health check
   app.get('/api/health', (_req, res) => {
@@ -119,9 +139,8 @@ export function createApiApp(): express.Express {
       const result = await generateSupportChatReply(parsed.data);
       res.json(result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'AI generation failed';
-      const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
-      res.status(status).json({ error: message });
+      const formatted = formatGeminiApiError(err);
+      res.status(formatted.statusCode).json({ error: formatted.message });
     }
   });
 
@@ -156,9 +175,8 @@ export function createApiApp(): express.Express {
       const draft = await generateBusinessEmail(parsed.data);
       res.json(draft);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'AI email generation failed';
-      const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
-      res.status(status).json({ error: message });
+      const formatted = formatGeminiApiError(err);
+      res.status(formatted.statusCode).json({ error: formatted.message });
     }
   });
 
@@ -188,9 +206,8 @@ export function createApiApp(): express.Express {
       const report = await generateExecutiveReport(parsed.data);
       res.json(report);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'AI report generation failed';
-      const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
-      res.status(status).json({ error: message });
+      const formatted = formatGeminiApiError(err);
+      res.status(formatted.statusCode).json({ error: formatted.message });
     }
   });
 
@@ -245,18 +262,22 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.get('/api/integrations/status', (_req, res) => {
-    const statuses = INTEGRATION_PROVIDERS.map((provider) => checkIntegrationCredentials(provider));
+  app.get('/api/integrations/status', async (_req, res) => {
+    const statuses = await Promise.all(
+      INTEGRATION_PROVIDERS.map((provider) =>
+        provider === 'whatsapp' ? getCachedWhatsAppStatus() : Promise.resolve(checkIntegrationCredentials(provider))
+      )
+    );
     res.json({ integrations: statuses });
   });
 
-  app.post('/api/integrations/test', optionalAuth, (req, res) => {
+  app.post('/api/integrations/test', optionalAuth, async (req, res) => {
     const provider = req.body?.provider as IntegrationProvider;
     if (!INTEGRATION_PROVIDERS.includes(provider)) {
       res.status(400).json({ error: 'Unsupported integration provider.' });
       return;
     }
-    const outcome = checkIntegrationCredentials(provider);
+    const outcome = await verifyLiveIntegrationCredentials(provider);
     res.json(outcome);
   });
 
@@ -306,7 +327,7 @@ export function createApiApp(): express.Express {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
     const challenge = req.query['hub.challenge'];
-    const configuredToken = process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+    const configuredToken = normalizeSecretValue(process.env.WHATSAPP_VERIFY_TOKEN);
 
     if (!configuredToken) {
       res.status(503).send('WHATSAPP_VERIFY_TOKEN is not configured.');

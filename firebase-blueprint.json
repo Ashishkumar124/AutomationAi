@@ -20,6 +20,7 @@
       "description": "Multi-tenant business organization workspace.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "ownerId": { "type": "string", "maxLength": 128 },
         "memberUids": { "type": "array" },
         "name": { "type": "string", "maxLength": 120 },
@@ -46,6 +47,7 @@
       "description": "Organization member with RBAC role.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "orgId": { "type": "string", "maxLength": 128 },
         "orgOwnerId": { "type": "string", "maxLength": 128 },
         "uid": { "type": "string", "maxLength": 128 },
@@ -62,6 +64,7 @@
       "description": "CRM lead record owned by an organization.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "orgId": { "type": "string", "maxLength": 128 },
         "orgOwnerId": { "type": "string", "maxLength": 128 },
         "memberUids": { "type": "array" },
@@ -86,6 +89,7 @@
       "description": "Sales pipeline deal associated with an organization.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "orgId": { "type": "string", "maxLength": 128 },
         "orgOwnerId": { "type": "string", "maxLength": 128 },
         "memberUids": { "type": "array" },
@@ -105,6 +109,7 @@
       "description": "Scheduled customer appointment with conflict prevention.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "orgId": { "type": "string", "maxLength": 128 },
         "orgOwnerId": { "type": "string", "maxLength": 128 },
         "memberUids": { "type": "array" },
@@ -137,6 +142,7 @@
         "language": { "type": "string", "maxLength": 60 },
         "businessDescription": { "type": "string", "maxLength": 2000 },
         "knowledgeText": { "type": "string", "maxLength": 8000 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
         "welcomeMessage": { "type": "string", "maxLength": 500 },
         "fallbackMessage": { "type": "string", "maxLength": 500 },
         "handoffEnabled": { "type": "boolean" },
@@ -169,6 +175,7 @@
       "description": "Customer support ticket escalated to platform administrators.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "orgId": { "type": "string", "maxLength": 128 },
         "orgName": { "type": "string", "maxLength": 120 },
         "userId": { "type": "string", "maxLength": 128 },

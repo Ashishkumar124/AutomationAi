@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Mail, MessageSquare, Plus, Send } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 
@@ -22,6 +22,12 @@ export function WhatsAppPage() {
   const [testPhone, setTestPhone] = useState('');
   const [testMessage, setTestMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [dispatchError, setDispatchError] = useState('');
+
+  useEffect(() => {
+    void testIntegrationConnection('whatsapp', { silent: true });
+  }, [testIntegrationConnection]);
 
   const inputClass =
     'w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400';
@@ -43,8 +49,25 @@ export function WhatsAppPage() {
     setTplBody('');
   };
 
+  const handleVerifyCredentials = async () => {
+    setVerifying(true);
+    try {
+      await testIntegrationConnection('whatsapp');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const handleSendWhatsApp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setDispatchError('');
+    const digits = testPhone.replace(/[^0-9]/g, '');
+    if (digits.length < 11) {
+      const msg = 'Include country code (e.g. 919000000000 or +91 90000 00000 for India).';
+      setDispatchError(msg);
+      notify('Invalid phone format', 'error', msg);
+      return;
+    }
     setSending(true);
     try {
       const headers = await getAuthHeaders();
@@ -55,11 +78,20 @@ export function WhatsAppPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        notify('WhatsApp dispatch requires credentials', 'error', data.error);
+        const errMsg = data.error || 'WhatsApp dispatch failed.';
+        setDispatchError(errMsg);
+        notify('WhatsApp dispatch blocked', 'error', errMsg);
+        if (/WHATSAPP_ACCESS_TOKEN|WHATSAPP_PHONE_NUMBER_ID|190|100/i.test(errMsg)) {
+          void testIntegrationConnection('whatsapp', { silent: true });
+        }
         return;
       }
       notify('WhatsApp message dispatched via Cloud API', 'success', `ID: ${data.providerMessageId}`);
       setTestMessage('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to send WhatsApp message.';
+      setDispatchError(msg);
+      notify('WhatsApp dispatch failed', 'error', msg);
     } finally {
       setSending(false);
     }
@@ -76,10 +108,11 @@ export function WhatsAppPage() {
         </div>
         <button
           type="button"
-          onClick={() => testIntegrationConnection('whatsapp')}
+          disabled={verifying}
+          onClick={handleVerifyCredentials}
           className="px-4 py-2 text-xs font-semibold surface-luxury text-slate-800 dark:text-slate-100 rounded-xl hover:border-blue-500/40 self-start"
         >
-          Verify Server Credentials
+          {verifying ? 'Verifying with Meta...' : 'Verify Server Credentials'}
         </button>
       </div>
 
@@ -93,6 +126,13 @@ export function WhatsAppPage() {
           <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
             {waIntegration?.configSummary}
           </p>
+          {!waIntegration?.connected && (
+            <ul className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4">
+              <li>Use a Permanent System User token (starts with <code className="font-mono">EAA...</code>) from Meta Business Settings → System Users — 24-hour API Setup test tokens expire.</li>
+              <li>Grant the System User access to your WhatsApp Business Account with <code className="font-mono">whatsapp_business_messaging</code> permission.</li>
+              <li>Ensure <code className="font-mono">WHATSAPP_PHONE_NUMBER_ID</code> is the numeric Phone Number ID (not your phone number).</li>
+            </ul>
+          )}
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             Only official Meta WhatsApp Business Cloud API templates and 24-hour customer service windows are supported.
           </p>
@@ -128,9 +168,20 @@ export function WhatsAppPage() {
             <MessageSquare className="w-4 h-4 text-blue-700 dark:text-sky-300" />
             <h3 className="text-sm font-semibold text-slate-950 dark:text-white">Send Outbound Cloud API Message</h3>
           </div>
+          {dispatchError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-200 leading-relaxed"
+            >
+              {dispatchError}
+            </div>
+          )}
           <div>
             <label htmlFor="wa-phone" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Recipient WhatsApp Number</label>
-            <input id="wa-phone" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="+91 90000 00000" className={inputClass} required />
+            <input id="wa-phone" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="919000000000" className={inputClass} required />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Include country code (e.g. 919000000000 or +91 90000 00000 for India).
+            </p>
           </div>
           <div>
             <label htmlFor="wa-msg" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">Message Text</label>

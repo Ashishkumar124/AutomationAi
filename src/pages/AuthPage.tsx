@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { formatFirebaseAuthError } from '../lib/authErrors';
 import { BrandMark } from '../components/BrandMark';
 import { ResilientImage } from '../components/ResilientImage';
 
@@ -28,9 +29,12 @@ export function AuthPage() {
   const [resetEmail, setResetEmail] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     user,
+    authReady,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
@@ -41,14 +45,27 @@ export function AuthPage() {
   } = useApp();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (authReady && user && user.emailVerified) {
+      navigate('/app', { replace: true });
+    }
+  }, [authReady, user, navigate]);
+
+  const switchView = (next: AuthView) => {
+    setErrorMsg('');
+    setView(next);
+  };
+
+  const getHostName = () => (typeof window !== 'undefined' ? window.location.hostname : undefined);
+
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
     setLoading(true);
     try {
       await signInWithGoogle();
-      navigate('/onboarding');
+      navigate('/app');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.');
+      setErrorMsg(formatFirebaseAuthError(err, getHostName()).message);
     } finally {
       setLoading(false);
     }
@@ -66,9 +83,9 @@ export function AuthPage() {
       setLoading(true);
       try {
         await sendPasswordReset(resetEmail);
-        setView('login');
+        switchView('login');
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to send password reset email.');
+        setErrorMsg(formatFirebaseAuthError(err, getHostName()).message);
       } finally {
         setLoading(false);
       }
@@ -91,9 +108,9 @@ export function AuthPage() {
       setLoading(true);
       try {
         await signUpWithEmail(fullName, email, password);
-        setView('verify');
+        switchView('verify');
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to create account.');
+        setErrorMsg(formatFirebaseAuthError(err, getHostName()).message);
       } finally {
         setLoading(false);
       }
@@ -110,12 +127,12 @@ export function AuthPage() {
       await signInWithEmail(email, password);
       const verified = await reloadUser();
       if (!verified) {
-        setView('verify');
+        switchView('verify');
         return;
       }
       navigate('/app');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Invalid email or password.');
+      setErrorMsg(formatFirebaseAuthError(err, getHostName()).message);
     } finally {
       setLoading(false);
     }
@@ -146,6 +163,12 @@ export function AuthPage() {
 
   return (
     <div className="min-h-screen bg-luxury-hero-wash grid grid-cols-1 lg:grid-cols-12 text-slate-900 dark:text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-slate-950 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Architectural Left Visual Column */}
       <aside className="hidden lg:block lg:col-span-5 p-6 lg:h-screen lg:sticky lg:top-0">
         <div className="border-gradient-frame rounded-2xl h-full">
@@ -154,6 +177,8 @@ export function AuthPage() {
               src={AUTH_GALLERY_IMAGE}
               alt="AutomateAI bright stone and navy architectural gallery atrium"
               fallbackTitle="AutomateAI Cloud Workspace"
+              loading="eager"
+              fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-900/35 to-transparent" />
@@ -174,7 +199,7 @@ export function AuthPage() {
       </aside>
 
       {/* Right Authentication Column */}
-      <div className="lg:col-span-7 flex flex-col justify-center py-12 px-6">
+      <main id="main-content" className="lg:col-span-7 flex flex-col justify-center py-12 px-6">
         <div className="max-w-md w-full mx-auto">
           <div className="mb-7">
             <Link to="/" className="inline-flex items-center gap-2.5 font-display text-lg font-bold text-slate-950 dark:text-white mb-6">
@@ -209,10 +234,19 @@ export function AuthPage() {
                     type="button"
                     disabled={loading}
                     onClick={handleGoogleSignIn}
-                    className="w-full py-2.5 px-4 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-2.5 px-4 min-h-[44px] border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 shadow-sm transition-colors"
                   >
-                    <span>Continue with Google (Cloud Sync)</span>
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z" />
+                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                    </svg>
+                    <span>Continue with Google</span>
                   </button>
+                  <p className="mt-1.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                    Recommended · Instant verified sign-in
+                  </p>
 
                   <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
                     <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
@@ -223,7 +257,10 @@ export function AuthPage() {
               )}
 
               {errorMsg && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-200">
+                <div
+                  role="alert"
+                  className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-200"
+                >
                   {errorMsg}
                 </div>
               )}
@@ -340,30 +377,55 @@ export function AuthPage() {
                         <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
                           Password
                         </label>
-                        <input
-                          id="auth-password"
-                          type="password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Minimum 8 characters"
-                          className={inputClass}
-                          required
-                        />
+                        <div className="relative">
+                          <input
+                            id="auth-password"
+                            type={showPassword ? 'text' : 'password'}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Minimum 8 characters"
+                            className={`${inputClass} pr-10`}
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        {view === 'signup' && (
+                          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Minimum 8 characters for strong workspace security.
+                          </p>
+                        )}
                       </div>
                       {view === 'signup' && (
                         <div>
                           <label htmlFor="auth-confirm" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
                             Confirm Password
                           </label>
-                          <input
-                            id="auth-confirm"
-                            type="password"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="Re-enter password"
-                            className={inputClass}
-                            required
-                          />
+                          <div className="relative">
+                            <input
+                              id="auth-confirm"
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              placeholder="Re-enter password"
+                              className={`${inputClass} pr-10`}
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmPassword((prev) => !prev)}
+                              aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                            >
+                              {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>
@@ -391,15 +453,15 @@ export function AuthPage() {
               <div className="mt-5 pt-4 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                 {view === 'login' ? (
                   <>
-                    <button type="button" onClick={() => setView('forgot')} className="hover:text-slate-950 dark:hover:text-white hover:underline">
+                    <button type="button" onClick={() => switchView('forgot')} className="hover:text-slate-950 dark:hover:text-white hover:underline">
                       Forgot password?
                     </button>
-                    <button type="button" onClick={() => setView('signup')} className="font-semibold text-blue-700 dark:text-sky-300 hover:underline">
+                    <button type="button" onClick={() => switchView('signup')} className="font-semibold text-blue-700 dark:text-sky-300 hover:underline">
                       Start 5-day free trial
                     </button>
                   </>
                 ) : (
-                  <button type="button" onClick={() => setView('login')} className="font-semibold text-blue-700 dark:text-sky-300 hover:underline">
+                  <button type="button" onClick={() => switchView('login')} className="font-semibold text-blue-700 dark:text-sky-300 hover:underline">
                     Already have an account? Sign in
                   </button>
                 )}
@@ -407,7 +469,7 @@ export function AuthPage() {
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

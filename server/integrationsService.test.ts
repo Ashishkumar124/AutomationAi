@@ -3,11 +3,21 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   checkIntegrationCredentials,
+  dispatchWhatsAppCloudMessage,
+  formatMetaWhatsAppError,
+  getWhatsAppCredentials,
+  normalizeSecretValue,
   verifyRazorpayPaymentSignature,
   verifyRazorpaySignature,
 } from './integrationsService.ts';
 
-test('checkIntegrationCredentials reports disconnected accurately when secrets are missing and connected when set', () => {
+test('normalizeSecretValue strips quotes, Bearer prefix, and embedded whitespace safely', () => {
+  assert.equal(normalizeSecretValue('  "Bearer EAA123\n456 " ', { stripBearer: true, stripWhitespace: true }), 'EAA123456');
+  assert.equal(normalizeSecretValue("'123456789012345'", { stripWhitespace: true }), '123456789012345');
+  assert.equal(normalizeSecretValue('MY_SECRET_TOKEN'), 'MY_SECRET_TOKEN');
+});
+
+test('checkIntegrationCredentials reports disconnected accurately when secrets are missing, placeholders, or invalid Phone ID', () => {
   const prevWaToken = process.env.WHATSAPP_ACCESS_TOKEN;
   const prevWaPhone = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const prevResend = process.env.RESEND_API_KEY;
@@ -20,6 +30,17 @@ test('checkIntegrationCredentials reports disconnected accurately when secrets a
     const waMissing = checkIntegrationCredentials('whatsapp');
     assert.equal(waMissing.connected, false);
     assert.deepEqual(waMissing.missingCredentials, ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']);
+
+    process.env.WHATSAPP_ACCESS_TOKEN = 'Bearer "EAA12345"';
+    process.env.WHATSAPP_PHONE_NUMBER_ID = '+919000000000';
+    const waBadPhoneId = checkIntegrationCredentials('whatsapp');
+    assert.equal(waBadPhoneId.connected, false);
+    assert.match(waBadPhoneId.message, /numeric Phone Number ID/i);
+
+    process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789012345';
+    const waValidShape = getWhatsAppCredentials();
+    assert.equal(waValidShape.token, 'EAA12345');
+    assert.equal(waValidShape.validationError, null);
 
     const resendMissing = checkIntegrationCredentials('resend');
     assert.equal(resendMissing.connected, false);
@@ -39,6 +60,37 @@ test('checkIntegrationCredentials reports disconnected accurately when secrets a
     else process.env.WHATSAPP_PHONE_NUMBER_ID = prevWaPhone;
     if (prevResend === undefined) delete process.env.RESEND_API_KEY;
     else process.env.RESEND_API_KEY = prevResend;
+  }
+});
+
+test('formatMetaWhatsAppError and dispatchWhatsAppCloudMessage handle OAuth 190 and missing country code clearly', async () => {
+  const oauthMsg = formatMetaWhatsAppError(
+    401,
+    JSON.stringify({ error: { message: 'Authentication Error', code: 190, type: 'OAuthException' } })
+  );
+  assert.match(oauthMsg, /WHATSAPP_ACCESS_TOKEN/i);
+  assert.match(oauthMsg, /190/);
+  assert.match(oauthMsg, /Authentication Error/);
+
+  const allowlistMsg = formatMetaWhatsAppError(
+    400,
+    JSON.stringify({ error: { message: 'Recipient phone number not in allowed list', code: 131030 } })
+  );
+  assert.match(allowlistMsg, /allowlist/i);
+
+  const prevToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  const prevPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  process.env.WHATSAPP_ACCESS_TOKEN = 'EAATESTTOKEN123456';
+  process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789012345';
+  try {
+    const res = await dispatchWhatsAppCloudMessage({ to: '9000000000', message: 'Hello' });
+    assert.equal(res.delivered, false);
+    assert.match(res.reason || '', /country code/i);
+  } finally {
+    if (prevToken === undefined) delete process.env.WHATSAPP_ACCESS_TOKEN;
+    else process.env.WHATSAPP_ACCESS_TOKEN = prevToken;
+    if (prevPhoneId === undefined) delete process.env.WHATSAPP_PHONE_NUMBER_ID;
+    else process.env.WHATSAPP_PHONE_NUMBER_ID = prevPhoneId;
   }
 });
 

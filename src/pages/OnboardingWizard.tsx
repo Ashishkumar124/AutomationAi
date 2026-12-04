@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
@@ -16,7 +16,13 @@ const GOALS_OPTIONS = [
 export function OnboardingWizard() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, authReady, createOrganizationFromOnboarding, notify } = useApp();
+  const { user, authReady, organization, createOrganizationFromOnboarding, notify } = useApp();
+
+  useEffect(() => {
+    if (authReady && user?.emailVerified && organization) {
+      navigate('/app', { replace: true });
+    }
+  }, [authReady, user, organization, navigate]);
 
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
